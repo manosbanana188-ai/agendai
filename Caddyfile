@@ -1,0 +1,16 @@
+# Caddy cuida do HTTPS sozinho. Copie para /etc/caddy/Caddyfile e troque o domínio.
+
+app.seudominio.com.br {
+	encode gzip
+	reverse_proxy localhost:3000
+}
+
+# Opcional: sites das barbearias em subdomínio (ponto-certo.seudominio.com.br).
+# Precisa de DNS curinga e de um plugin DNS do Caddy para o certificado curinga.
+# Veja "Subdomínios" no README.
+# *.seudominio.com.br {
+# 	tls {
+# 		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+# 	}
+# 	reverse_proxy localhost:3000
+# }

@@ -1,0 +1,16 @@
+# Serviço systemd. Copie para /etc/systemd/system/agendai.service
+[Unit]
+Description=agendaí (SaaS de agendamento de serviços)
+After=network.target
+
+[Service]
+Type=simple
+User=agendai
+WorkingDirectory=/opt/agendai
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server.js
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

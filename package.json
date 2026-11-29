@@ -1,0 +1,16 @@
+{
+  "name": "agendai",
+  "version": "1.2.0",
+  "description": "agendaí — SaaS de agendamento online, gestão de clientes, equipe e financeiro.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "demo": "node --disable-warning=ExperimentalWarning seed-demo.js",
+    "test": "node --disable-warning=ExperimentalWarning smoke-test.js",
+    "test:vercel": "node --disable-warning=ExperimentalWarning smoke-test.js --vercel"
+  }
+}

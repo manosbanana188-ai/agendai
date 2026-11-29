@@ -1,0 +1,9 @@
+data/
+backups/
+*.db
+Dockerfile
+Caddyfile
+agendai.service
+backup.sh
+smoke-test.js
+turso-mock.js
