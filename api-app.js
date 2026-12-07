@@ -17,8 +17,7 @@ import {
 import {
   mapService, mapStaff, mapClient, mapAppt, mapBlock, mapExpense, mapReview, mapShop,
   refreshStatus, trialLeft, findOrCreateClient, staffServiceMap, newManageToken, mapPayment, mapShopPrivate, depositFor,
-  cleanTags, cleanQuestions, mapPackage, mapQuote, mapClientPackage, packageBalance,
-} from './model.js';
+  cleanTags, cleanQuestions, mapPackage, mapQuote, mapClientPackage, packageBalance, NICHES } from './model.js';
 
 const STATUSES = ['confirmado', 'concluido', 'faltou', 'cancelado'];
 const CATS = ['Estrutura', 'Contas', 'Produtos', 'Equipamentos', 'Marketing', 'Outros'];
@@ -666,18 +665,28 @@ export function registerApp(add, { db, notify, siteUrl, publicOrigin, webhookUrl
   add('POST', '/api/app/services', async (ctx) => {
     const t = await owner(ctx), v = serviceBody(ctx.body);
     const r = await db.run('INSERT INTO services (tenant_id, name, dur, price, descr, active, return_days) VALUES (?,?,?,?,?,1,?)', t.id, v.name, v.dur, v.price, v.desc, v.returnDays);
+    await db.run('UPDATE tenants SET starter_services = 0 WHERE id = ?', t.id);
     return { service: mapService(await db.get('SELECT * FROM services WHERE id = ?', Number(r.lastInsertRowid))) };
   });
   add('POST', '/api/app/services/suggested', async (ctx) => {
     const t = await owner(ctx);
-    await db.tx(async (q) => { for (const s of SUGGESTED_SERVICES) await q.run('INSERT INTO services (tenant_id, name, dur, price, descr, active) VALUES (?,?,?,?,?,1)', t.id, s.name, s.dur, toCents(s.price), s.desc); });
+    // v1.3.7: sugestões do ramo da conta (antes eram sempre de barbearia).
+    const list = (NICHES[t.niche] || NICHES.outro).services;
+    await db.tx(async (q) => { for (const [n, d, p] of list) await q.run('INSERT INTO services (tenant_id, name, dur, price, descr, active) VALUES (?,?,?,?,?,1)', t.id, n, d, p, ''); });
     return { services: (await db.all('SELECT * FROM services WHERE tenant_id = ? ORDER BY id', t.id)).map(mapService) };
   });
   add('PUT', '/api/app/services/:id', async (ctx) => {
     const t = await owner(ctx), s = await own('services', ctx.params.id, t.id), b = ctx.body;
     if (Object.keys(b).length === 1 && 'active' in b) await db.run('UPDATE services SET active = ? WHERE id = ?', b.active ? 1 : 0, s.id);
     else { const v = serviceBody(b); await db.run('UPDATE services SET name = ?, dur = ?, price = ?, descr = ?, return_days = ? WHERE id = ?', v.name, v.dur, v.price, v.desc, v.returnDays, s.id); }
+    await db.run('UPDATE tenants SET starter_services = 0 WHERE id = ?', t.id);
     return { service: mapService(await db.get('SELECT * FROM services WHERE id = ?', s.id)) };
+  });
+  // v1.3.7: o dono confirma que revisou os serviços sugeridos sem mudar nada.
+  add('POST', '/api/app/services/reviewed', async (ctx) => {
+    const t = await owner(ctx);
+    await db.run('UPDATE tenants SET starter_services = 0 WHERE id = ?', t.id);
+    return { ok: true };
   });
   add('DELETE', '/api/app/services/:id', async (ctx) => {
     const t = await owner(ctx), s = await own('services', ctx.params.id, t.id);

@@ -90,6 +90,17 @@ const M = await import('../model.js');
 const cs = M.cleanSite({ color: 'verde', instagram: 'https://instagram.com/loja.top/', about: 'x'.repeat(900), showTeam: false });
 ok(cs.color === 'verde' && cs.instagram === 'loja.top' && cs.about.length === 600 && cs.showTeam === false && cs.showPrices === true, 'personalização limpa e com padrões');
 
+console.log('v1.3.7: nome do produto e texto dos planos');
+ok(fixPlanFeatures(['Site da barbearia'])[0] === 'Página de agendamento própria', 'plano: "Site da barbearia" vira "Página de agendamento própria"');
+{
+  const { openDb, getBrand, setSetting } = await import('../db.js');
+  const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brand-')); const file = path.join(dir, 'b.db');
+  let d = await openDb({ file }); await setSetting(d, 'brand', { name: 'Anotaí', domain: 'x', trialDays: 7 }); d.close();
+  d = await openDb({ file }); const b1 = await getBrand(d); await setSetting(d, 'brand', { ...b1, name: 'Minha Marca' }); d.close();
+  d = await openDb({ file }); const b2 = await getBrand(d); d.close();
+  ok(b1.name === 'agendaí' && b2.name === 'Minha Marca', 'nome antigo "Anotaí" vira agendaí; outro nome escolhido no admin é mantido');
+}
 db.close();
 console.log(`\n${passed} passaram, ${failed} falharam.`);
 process.exit(failed ? 1 : 0);

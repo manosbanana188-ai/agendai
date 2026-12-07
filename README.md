@@ -671,6 +671,15 @@ Nova aba **Conversas** (responsável e recepção): lista por cliente com não l
 
 Variáveis novas (opcionais): `ZAPI_BASE_URL`, `META_GRAPH_URL` (para apontar a outro endereço) e `WA_ALLOW_PRIVATE` (testes).
 
+## v1.3.7: todos os ramos, seções e auditoria detalhada
+
+- **Ramo no cadastro.** Quem cria a conta escolhe o ramo (barbearia, salão, estética, manicure, sobrancelha e cílios, massoterapia, tatuagem, banho e tosa, aulas e personal, terapias e consultório, outro). A conta já nasce com serviços sugeridos desse ramo; em Serviços aparece o aviso para revisar preços e durações, e os Primeiros passos só marcam o item quando o dono edita um serviço ou clica em "Já revisei". O admin também escolhe o ramo ao criar uma conta. "Adicionar serviços sugeridos" usa o ramo da conta.
+- **Nome do produto.** Bancos que ficaram com o nome antigo "Anotaí" passam a mostrar agendaí (outro nome escolhido no admin é mantido). O item de plano "Site da barbearia" virou "Página de agendamento própria".
+- **Minha página e conta em seções no topo:** Dados e link, Aparência, Horários e regras, Pix e sinal, Domínio e TV, Indique e ganhe, Segurança e privacidade (verificação em duas etapas, senha, sessões, exportar dados, termos e aviso de privacidade).
+- **Auditoria:** "Ver detalhes" em cada linha mostra data e hora completas, quem, papel, conta, ação, registro afetado, IP e os campos registrados. Todas as ações têm descrição em português.
+- **Planos (admin):** cartões padronizados, com "Editar" e o menu "Mais" (Destacar, Desativar, Excluir) do mesmo tamanho em todos.
+- **Sem buracos:** cartões lado a lado têm a mesma altura; o gráfico sem movimento mostra uma mensagem em vez de eixos com R$ 0 e R$ 1; a Visão geral do admin ganhou "Contas por situação".
+
 ## Ajustes de tela (v1.3.6)
 
 - Linha de agendamento (Início, Agenda): a ação do momento (Chegou ou Chamar na TV) e Concluir ficam à vista; Faltou, Remarcar, Desfazer chegada e Cancelar vão para o menu **Mais**. A linha se adapta à largura do cartão (container query), sem espremer nome e serviço.

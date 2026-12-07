@@ -1,3 +1,4 @@
+import { nicheOf } from './model.js';
 import { HttpError } from './http.js';
 import { bad, notFound, conflict, forbidden, unauthorized, str, num, int, id, email as vEmail } from './http.js';
 import { getBrand, setSetting } from './db.js';
@@ -69,7 +70,7 @@ export function registerAdmin(add, { db, siteUrl }) {
   add('POST', '/api/admin/accounts', async (ctx) => {
     admin(ctx);
     const b = ctx.body, p = await planOrThrow(b.planId), tempPassword = randomPassword();
-    const { tenantId } = await createTenant(db, { name: str(b.name, 'o nome do negócio', { min: 2, max: 60 }), email: vEmail(b.email), password: tempPassword, planId: p.id });
+    const { tenantId } = await createTenant(db, { name: str(b.name, 'o nome do negócio', { min: 2, max: 60 }), email: vEmail(b.email), password: tempPassword, planId: p.id, niche: nicheOf(b.niche), starter: true });
     // CORREÇÃO (04/12/2026, C4): senha provisória exige troca no primeiro login.
     await db.run('UPDATE users SET must_change = 1 WHERE tenant_id = ?', tenantId);
     await audit(db, ctx, 'admin.conta.criar', { tenantId, meta: { plano: String(p.id) } });

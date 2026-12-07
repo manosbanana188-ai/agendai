@@ -18,7 +18,7 @@ export async function staffServiceMap(db, tenantId) {
   return m;
 }
 // v1.3.2 (lote 2): dados de recebimento, só para o dono no painel.
-export const mapShopPrivate = (t) => ({ ...mapShop(t), payment: {
+export const mapShopPrivate = (t) => ({ ...mapShop(t), niche: nicheOf(t.niche), nicheLabel: (NICHES[nicheOf(t.niche)] || {}).label, starterServices: !!t.starter_services, payment: {
   pixKey: t.pix_key || '', pixKeyType: t.pix_key_type || '', pixName: t.pix_name || '', pixCity: t.pix_city || '',
   depositMode: t.deposit_mode || 'nenhum', depositValue: t.deposit_mode === 'fixo' ? toReais(t.deposit_value || 0) : (t.deposit_value || 0), depositPolicy: t.deposit_policy || '',
 } });
@@ -122,16 +122,34 @@ export async function deleteTenant(db, tid) {
 
 // ---------- inquilinos (cada barbearia é um inquilino) ----------
 export async function uniqueSlug(db, base, ignoreTenantId = 0) {
-  let s = slugify(base) || 'barbearia';
+  let s = slugify(base) || 'meu-negocio';
   if (RESERVED_SLUGS.has(s)) s += '-1';
   let candidate = s, i = 2;
   while (await db.get('SELECT id FROM tenants WHERE slug = ? AND id != ?', candidate, ignoreTenantId)) candidate = `${s}-${i++}`;
   return candidate;
 }
 
+// v1.3.7: ramos de atividade. No cadastro a pessoa escolhe o ramo e a conta
+// já nasce com serviços sugeridos (nome, duração em minutos e preço em
+// centavos), que o dono revisa em Serviços. São só pontos de partida.
+export const NICHES = {
+  barbearia: { label: 'Barbearia', services: [['Corte masculino', 30, 4500], ['Barba', 30, 3500], ['Corte e barba', 60, 7500], ['Pezinho', 15, 1500], ['Sobrancelha', 15, 1500]] },
+  salao: { label: 'Salão de beleza', services: [['Corte feminino', 60, 8000], ['Escova', 45, 6000], ['Coloração', 120, 18000], ['Hidratação', 45, 7000], ['Mechas', 180, 28000]] },
+  estetica: { label: 'Estética e depilação', services: [['Limpeza de pele', 60, 15000], ['Drenagem linfática', 60, 12000], ['Massagem modeladora', 60, 13000], ['Depilação com cera (pernas)', 45, 7000], ['Peeling', 45, 18000]] },
+  unhas: { label: 'Manicure e pedicure', services: [['Manicure', 40, 3500], ['Pedicure', 50, 4000], ['Mão e pé', 90, 7000], ['Esmaltação em gel', 60, 7000], ['Alongamento em gel', 120, 15000]] },
+  sobrancelha: { label: 'Sobrancelha e cílios', services: [['Design de sobrancelha', 30, 4000], ['Design com henna', 45, 5500], ['Extensão de cílios fio a fio', 120, 15000], ['Manutenção de cílios', 60, 9000], ['Lash lifting', 60, 12000]] },
+  massoterapia: { label: 'Massoterapia', services: [['Massagem relaxante', 60, 12000], ['Massagem terapêutica', 60, 14000], ['Pedras quentes', 75, 16000], ['Quick massage', 20, 5000]] },
+  tatuagem: { label: 'Tatuagem e piercing', services: [['Avaliação e orçamento', 30, 0], ['Sessão de tatuagem (até 2h)', 120, 40000], ['Retoque', 60, 15000], ['Piercing', 30, 8000]] },
+  pet: { label: 'Banho e tosa (pet)', services: [['Banho, porte pequeno', 60, 5000], ['Banho e tosa, porte pequeno', 90, 8000], ['Banho, porte médio', 75, 7000], ['Tosa higiênica', 30, 4000], ['Hidratação de pelos', 30, 3500]] },
+  aulas: { label: 'Aulas e personal', services: [['Aula experimental', 60, 0], ['Aula individual', 60, 10000], ['Avaliação física', 45, 8000], ['Aula em dupla', 60, 14000]] },
+  terapias: { label: 'Terapias e consultório', services: [['Primeira consulta', 60, 20000], ['Sessão', 50, 15000], ['Retorno', 30, 0]] },
+  outro: { label: 'Outro ramo', services: [['Atendimento', 60, 10000], ['Avaliação', 30, 0]] },
+};
+export const nicheOf = (v) => (NICHES[v] ? v : 'outro');
+
 // termsVersion (v1.3.0/P0-6): versão dos Termos/Aviso aceita no cadastro.
 // Contas criadas pelo admin nascem sem aceite: o dono aceita no 1º acesso.
-export async function createTenant(db, { name, slug, email, password, ownerName = '', planId, status = 'trial', createdAt = today(), niche = 'barbearia', termsVersion = null }) {
+export async function createTenant(db, { name, slug, email, password, ownerName = '', planId, status = 'trial', createdAt = today(), niche = 'barbearia', termsVersion = null, starter = false }) {
   if (await db.get('SELECT id FROM users WHERE email = ?', email)) throw conflict('Já existe uma conta com esse e-mail. Entre com ele ou use outro.');
   const finalSlug = await uniqueSlug(db, slug || name);
   const plan = planId || (await db.get('SELECT id FROM plans WHERE active = 1 ORDER BY highlight DESC, price ASC LIMIT 1'))?.id || null;
@@ -143,6 +161,13 @@ export async function createTenant(db, { name, slug, email, password, ownerName 
       const tenantId = Number(r.lastInsertRowid);
       await t.run('INSERT INTO users (tenant_id, name, email, pass_hash, role, created_at, terms_version, terms_accepted_at) VALUES (?,?,?,?,?,?,?,?)',
         tenantId, ownerName, email, passHash, 'owner', createdAt, termsVersion, termsVersion ? new Date().toISOString() : null);
+      // v1.3.7: serviços sugeridos pelo ramo (só no cadastro e na criação pelo admin).
+      if (starter) {
+        for (const [sname, dur, price] of (NICHES[niche] || NICHES.outro).services) {
+          await t.run('INSERT INTO services (tenant_id, name, dur, price, descr, active) VALUES (?,?,?,?,?,1)', tenantId, sname, dur, price, '');
+        }
+        await t.run('UPDATE tenants SET starter_services = 1 WHERE id = ?', tenantId);
+      }
       return { tenantId, slug: finalSlug };
     });
   } catch (e) {

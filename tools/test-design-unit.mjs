@@ -57,7 +57,7 @@ console.log('\nD1, w5() devolve a classe completa, sem duplo "w"');
   const w5 = eval('(p) => ' + m[1]); // eslint-disable-line no-eval
   ok(w5(86) === 'w85', "w5(86) = 'w85' (86% pronta não vira 100%)");
   ok(w5(100) === 'w100' && w5(0) === 'w0' && w5(3) === 'w5' && w5(97) === 'w95', 'w5() arredonda em passos de 5% (0/5/95/100)');
-  ok((appJs.match(/class="\$\{w5\(/g) || []).length === 5, '5 usos de class="${w5(...)}" (Início ×2, Financeiro, Admin ×2)');
+  ok((appJs.match(/class="\$\{w5\(/g) || []).length === 6, '6 usos de class="${w5(...)}" (Início ×2, Financeiro, Admin ×3)');
   const missing = [];
   for (let p = 0; p <= 100; p += 5) if (!new RegExp(`\\.w${p} \\{ width: ${p}(%| !important)`).test(appCss)) missing.push(p);
   ok(missing.length === 0, 'CSS define .w0–.w100 (todos os passos de 5%)');

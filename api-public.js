@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { nicheOf, NICHES } from './model.js';
 import { HttpError, bad, notFound, forbidden, conflict, unauthorized, str, optStr, int, id, email as vEmail } from './http.js';
 import { hashPassword, verifyPassword, generateResetToken, hashResetToken, verifyResetToken } from './auth.js';
 import { allow } from './ratelimit.js';
@@ -115,7 +116,7 @@ export function registerPublic(add, deps) {
   // ---------- plataforma ----------
   add('GET', '/api/platform', async () => {
     const [brand, plans] = await Promise.all([getBrand(db), db.all('SELECT * FROM plans WHERE active = 1 ORDER BY price')]);
-    return { brand: { name: brand.name, trialDays: brand.trialDays }, plans: plans.map(mapPlan), legal: legalInfo(process.env) };
+    return { brand: { name: brand.name, trialDays: brand.trialDays }, plans: plans.map(mapPlan), legal: legalInfo(process.env), niches: Object.entries(NICHES).map(([id, n]) => ({ id, label: n.label })) };
   });
 
   // ---------- site público ----------
@@ -557,7 +558,7 @@ export function registerPublic(add, deps) {
     const password = strongPassword(b.password, 'a senha');
     // v1.3.0/P0-6: aceite explícito (caixa desmarcada por padrão no formulário).
     if (b.acceptTerms !== true) throw bad('Para criar a conta, marque que leu e aceita os Termos de uso e o Aviso de privacidade.');
-    const { tenantId } = await createTenant(db, { name: business, slug: b.slug, email: em, password, ownerName, termsVersion: TERMS_VERSION });
+    const { tenantId } = await createTenant(db, { name: business, slug: b.slug, email: em, password, ownerName, termsVersion: TERMS_VERSION, niche: nicheOf(b.niche), starter: true });
     if (b.ref && deps.applyReferral) await deps.applyReferral(tenantId, b.ref);
     const newUser = await db.get('SELECT * FROM users WHERE tenant_id = ?', tenantId);
     await session.start(ctx, newUser);

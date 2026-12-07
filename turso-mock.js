@@ -6,6 +6,8 @@ import { DatabaseSync } from 'node:sqlite';
 const PORT = Number(process.argv[2] || 3950);
 const TOKEN = process.argv[3] || 'token-teste';
 const db = new DatabaseSync(process.argv[4] || ':memory:');
+// Como no Turso de verdade, as chaves estrangeiras são impostas.
+db.exec('PRAGMA foreign_keys = ON');
 let batonSeq = 0, openBaton = null;
 
 const decArg = (a) => {

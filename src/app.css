@@ -1125,3 +1125,29 @@ mark.hl { color: inherit; background: linear-gradient(180deg, transparent 56%, #
 }
 @media (prefers-reduced-motion: reduce) { .side { transition: none; } }
 @media (max-width: 860px) { .tb-mail { display: none; } }
+
+/* v1.3.7: cartões de plano do admin padronizados */
+.plan-acts { display: flex; gap: 8px; align-items: center; }
+.plan-acts > .btn, .plan-acts > .more > summary { min-width: 92px; justify-content: center; }
+.plan-acts .more-menu { left: 0; right: auto; bottom: calc(100% + 6px); top: auto; }
+.plan-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.plan-meta span { font-size: 12px; color: var(--muted); background: var(--surface-2); border-radius: 99px; padding: 4px 10px; }
+/* v1.3.7: colunas lado a lado com a mesma altura (sem buraco embaixo do cartão menor) */
+.cols-21 { align-items: stretch; }
+.cols-21 > .card { display: flex; flex-direction: column; }
+.cols-21 > .card > .empty, .chart-empty { flex: 1; display: grid; place-items: center; text-align: center; min-height: 160px; }
+/* auditoria: detalhe da linha */
+tr.aud-on td { background: var(--accent-soft, rgba(0, 71, 255, .06)); }
+tr.aud-det td { background: var(--surface-2); padding: 14px 16px 16px; }
+.aud-dl { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 6px 16px; margin: 0 0 10px; font-size: 13px; }
+.aud-dl dt { color: var(--muted); font-weight: 600; }
+.aud-dl dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .aud-dl { grid-template-columns: 1fr; } .aud-dl dd { margin-bottom: 6px; } }
+/* v1.3.7: seções no topo de "Minha página e conta" */
+.subtabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px; margin: 0 0 16px; background: var(--surface-2); border-radius: var(--r-md); }
+.subtabs::-webkit-scrollbar { display: none; }
+.subtabs button { flex: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; padding: 9px 14px; border-radius: var(--r-sm); cursor: pointer; white-space: nowrap; min-height: 40px; }
+.subtabs button:hover { color: var(--fg); }
+.subtabs button.on { background: var(--surface); color: var(--fg); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+
+.banner.u-col10 { text-align: left; align-items: flex-start; }

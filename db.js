@@ -612,10 +612,16 @@ async function ensureDefaults(db) {
     'ALTER TABLE tenants ADD COLUMN tv_token TEXT',
     'ALTER TABLE tenants ADD COLUMN ref_code TEXT',
     'ALTER TABLE tenants ADD COLUMN referred_by INTEGER',
+    // v1.3.7: conta criada com serviços sugeridos do ramo, ainda não revisados.
+    'ALTER TABLE tenants ADD COLUMN starter_services INTEGER NOT NULL DEFAULT 0',
   ]) { try { await db.run(sql); } catch { /* coluna já existe */ } }
   for (const sql of ['CREATE UNIQUE INDEX IF NOT EXISTS tenants_custom_domain ON tenants(custom_domain) WHERE custom_domain IS NOT NULL',
     'CREATE UNIQUE INDEX IF NOT EXISTS tenants_ref_code ON tenants(ref_code) WHERE ref_code IS NOT NULL',
     'CREATE UNIQUE INDEX IF NOT EXISTS tenants_tv_token ON tenants(tv_token) WHERE tv_token IS NOT NULL']) { try { await db.run(sql); } catch (e) { console.error('[banco]', e.message); } }
+  // v1.3.7: o nome do produto é agendaí. Bancos que ficaram com "Anotaí"
+  // (nome antigo) passam a mostrar agendaí; qualquer outro nome escolhido no
+  // admin é mantido.
+  { const b = await getSetting(db, 'brand'); if (b && typeof b === 'object' && /^anota[ií]$/i.test(String(b.name || '').trim())) await setSetting(db, 'brand', { ...b, name: 'agendaí' }); }
   // CORREÇÃO (04/12/2026, lote 2): um telefone, um cliente por barbearia.
   // O índice parcial só cobre telefones preenchidos (vários clientes sem
   // telefone continuam permitidos). Se o banco já tiver duplicados, a
@@ -649,6 +655,8 @@ async function ensureDefaults(db) {
 // profissionais (não filiais) e "Lembretes no WhatsApp" depende de uma
 // integração externa. Também usado pelo admin ao salvar um plano.
 export const MISLEADING_FEATURES = [
+  // v1.3.7: o produto atende todos os ramos com hora marcada.
+  { re: /^site da barbearia$/i, to: () => 'Página de agendamento própria' },
   { re: /^dom[ií]nio pr[oó]prio$/i, to: null },
   { re: /^at[eé] (\d+) unidades?$/i, to: (m) => `Até ${m[1]} ${m[1] === '1' ? 'profissional' : 'profissionais'}` },
   // v1.3.6: com os conectores de WhatsApp (lote 4) o lembrete sai pelo

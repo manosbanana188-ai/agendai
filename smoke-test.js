@@ -61,7 +61,7 @@ const waitFor = (proc, text) => new Promise((res, rej) => { proc.stdout.on('data
 
 if (VERCEL) {
   console.log('Modo Vercel: server.js + Turso simulado');
-  Object.assign(env, { TURSO_DATABASE_URL: `http://localhost:${MOCK_PORT}`, TURSO_AUTH_TOKEN: 'token-teste', VERCEL: '1' });
+  Object.assign(env, { TURSO_DATABASE_URL: `http://localhost:${MOCK_PORT}`, TURSO_AUTH_TOKEN: 'token-teste', VERCEL: '1', TZ: ':UTC' }); // a Vercel de verdade traz TZ=":UTC"
   const mock = spawn(NODE[0], [NODE[1], path.join(ROOT, 'turso-mock.js'), String(MOCK_PORT), 'token-teste', path.join(dir, 'turso.db')], { stdio: ['ignore', 'pipe', 'inherit'] });
   children.push(mock);
   await waitFor(mock, 'ouvindo');
@@ -1336,6 +1336,23 @@ try {
     ok((await T2.req('POST', '/api/auth/2fa/login', { ticket: 'x.y', code: '123456' })).status === 401, 'L5: ticket inválido é recusado');
     const acc = (await ad5.req('GET', '/api/admin/bootstrap')).data.accounts.find((a) => a.slug === 'studio-lote-um');
     ok((await ad5.req('POST', `/api/admin/accounts/${acc.id}/disable-2fa`)).status === 200 && !(await new Client().req('POST', '/api/auth/login', { email: 'lote1@teste.com', password: 'SenhaLoteUm2026' })).data.needTotp, 'L5: admin desliga o 2FA de quem perdeu o celular');
+    // ---------- v1.3.7: ramos de atividade ----------
+    console.log('\nv1.3.7: ramo no cadastro e serviços sugeridos');
+    { const d = openTestDb(); d.prepare('DELETE FROM rate_limits').run(); d.close(); }
+    const pf = await pubC.req('GET', '/api/platform');
+    ok(pf.data.niches.some((n) => n.id === 'salao') && pf.data.niches.some((n) => n.id === 'outro'), 'v1.3.7: lista de ramos para o cadastro');
+    const Sal = new Client();
+    await Sal.req('POST', '/api/auth/signup', { acceptTerms: true, business: 'Salão Bela Vista', ownerName: 'Bia', email: 'bela@teste.com', password: 'SenhaBela2026x', niche: 'salao' });
+    const bs = (await Sal.req('GET', '/api/app/bootstrap')).data;
+    ok(bs.shop.niche === 'salao' && bs.shop.starterServices === true && bs.services.some((x) => x.name === 'Escova') && !bs.services.some((x) => x.name === 'Barba'), 'v1.3.7: salão nasce com serviços de salão, marcados para revisão');
+    const esc0 = bs.services.find((x) => x.name === 'Escova');
+    await Sal.req('PUT', '/api/app/services/' + esc0.id, { name: 'Escova modelada', dur: 50, price: 65, desc: '' });
+    ok((await Sal.req('GET', '/api/app/bootstrap')).data.shop.starterServices === false, 'v1.3.7: editar um serviço tira a marca de "sugeridos"');
+    const Pet = new Client();
+    await Pet.req('POST', '/api/auth/signup', { acceptTerms: true, business: 'Pet Feliz', ownerName: 'Paulo', email: 'pet@teste.com', password: 'SenhaPet2026xx', niche: 'qualquer-coisa' });
+    const bp = (await Pet.req('GET', '/api/app/bootstrap')).data;
+    ok(bp.shop.niche === 'outro' && bp.services.length >= 1, 'v1.3.7: ramo desconhecido vira "outro ramo" com serviços genéricos');
+    ok((await Pet.req('POST', '/api/app/services/reviewed')).status === 200 && (await Pet.req('GET', '/api/app/bootstrap')).data.shop.starterServices === false, 'v1.3.7: "já revisei" tira a marca de sugeridos');
     const auL5 = await ad5.req('GET', '/api/admin/audit');
     ok(['2fa.ligar', '2fa.desligar_pelo_admin', 'api.criar_chave', 'webhook.criar', 'dominio.verificar'].every((a) => (auL5.data.entries || []).some((e) => e.action === a)), 'L5: ações sensíveis ficam na auditoria');
   }

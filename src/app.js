@@ -196,9 +196,15 @@ const STAGES_CLI = [['novo', 'Novos'], ['agendado', 'Agendados'], ['confirmado',
 // 29 clientes com 2+ faltas → 4 com taxa >= 15%.
 const faltamMuito = (x) => x.miss >= 2 && x.miss / (x.visits + x.miss) >= 0.15;
 
+// v1.3.7: ramos de atividade (o servidor tem a mesma lista, com os serviços sugeridos).
+const NICHE_LIST = [['barbearia', 'Barbearia'], ['salao', 'Salão de beleza'], ['estetica', 'Estética e depilação'], ['unhas', 'Manicure e pedicure'], ['sobrancelha', 'Sobrancelha e cílios'], ['massoterapia', 'Massoterapia'], ['tatuagem', 'Tatuagem e piercing'], ['pet', 'Banho e tosa (pet)'], ['aulas', 'Aulas e personal'], ['terapias', 'Terapias e consultório'], ['outro', 'Outro ramo']];
+const nicheLabel = (v) => (NICHE_LIST.find((n) => n[0] === v) || [, ''])[1];
+
 /* ============ gráficos ============ */
-function niceMax(max) { const step = Math.pow(10, Math.floor(Math.log10(Math.max(1, max)))); return Math.ceil(Math.max(1, max) / step) * step; }
+// v1.3.7: escala mínima de R$ 100 (com tudo zerado, o eixo mostrava R$ 1, R$ 1, R$ 0…).
+function niceMax(max) { const m = Math.max(100, max); const step = Math.pow(10, Math.floor(Math.log10(m))); return Math.ceil(m / step) * step; }
 function barChart(groups, series, colors) {
+  if (!groups.some((g) => g.vals.some((v) => v > 0))) return '<div class="empty chart-empty">Sem movimento nos últimos meses. As barras aparecem conforme você registra atendimentos e despesas.</div>';
   const W = 640, H = 210, pl = 56, pb = 26, pt = 10, pr = 8, nice = niceMax(Math.max(1, ...groups.flatMap((g) => g.vals)));
   const gw = (W - pl - pr) / groups.length, bw = Math.min(28, (gw - 14) / series.length);
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(series.join(' e '))} por mês">`;
@@ -391,7 +397,8 @@ function topBarHome() {
 function signupView() {
   return `<div class="signup"><form class="card" data-form="signup">
     <div><h1 class="u-f22">Crie sua conta no ${esc(S.brand.name)}</h1><p class="mut u-m400">Você configura tudo em minutos.</p></div>
-    <label class="fld"><span>Nome do estabelecimento</span><input name="business" id="su-business" required minlength="2" maxlength="60" autocomplete="organization" placeholder="Ex.: Studio Silva ou Barbearia Centro"></label>
+    <label class="fld"><span>Nome do estabelecimento</span><input name="business" id="su-business" required minlength="2" maxlength="60" autocomplete="organization" placeholder="Ex.: Studio Silva, Clínica Bem-Estar"></label>
+    <label class="fld"><span>Ramo do negócio</span><select name="niche" id="su-niche" required><option value="">Escolha o ramo</option>${(S.niches && S.niches.length ? S.niches.map((n) => [n.id, n.label]) : NICHE_LIST).map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select><small class="mut u-f12">Sua conta já vem com serviços sugeridos desse ramo. Você ajusta preços e durações depois.</small></label>
     <label class="fld"><span>Seu nome</span><input name="ownerName" id="su-owner" required minlength="2" maxlength="60" autocomplete="name"></label>
     <label class="fld"><span>E-mail</span><input name="email" id="su-email" type="email" required autocomplete="email"></label>
     <label class="fld"><span>Senha</span><input name="password" id="su-pass" type="password" required minlength="10" autocomplete="new-password"><small class="mut u-f12">Pelo menos 10 caracteres.</small></label>
@@ -814,7 +821,7 @@ function pInicio() {
   const tm = addD(T, 1), free = freeSlots(tm, 30);
   const checks = [
     ['Horário de funcionamento', S.shop.hours.some(Boolean), 'site'],
-    ['Serviços com preço e duração', S.services.filter((s) => s.active).length >= 1, 'servicos'],
+    [S.shop.starterServices ? 'Revise os serviços sugeridos (preço e duração)' : 'Serviços com preço e duração', !S.shop.starterServices && S.services.filter((s) => s.active).length >= 1, 'servicos'],
     ['Equipe cadastrada com comissão', S.staff.length > 0 && S.staff.every((s) => s.commission > 0), 'equipe'],
     ['Endereço e WhatsApp na página', !!(S.shop.phone && S.shop.address), 'site'],
     ['Contas fixas do mês', S.expenses.some((e) => e.fixed && monthKey(e.date) === monthKey(T)), 'financeiro'],
@@ -1091,8 +1098,8 @@ async function loadSiteExtra() {
   render();
 }
 const COLOR_LABEL = { azul: 'Azul', verde: 'Verde', roxo: 'Roxo', rosa: 'Rosa', laranja: 'Laranja', vermelho: 'Vermelho', grafite: 'Grafite', dourado: 'Dourado' };
-function siteExtraCards() {
-  if (!isOwner()) return '';
+function siteExtraParts() {
+  if (!isOwner()) return { style: '', dom: '', tv: '', ref: '' };
   const st = (S.shop && S.shop.site) || {};
   const chk = (n, l) => `<label class="check"><input type="checkbox" name="${n}" ${st[n] !== false ? 'checked' : ''}> ${l}</label>`;
   const style = `<form class="card u-col" data-form="style-save"><h2>Aparência da página</h2>
@@ -1104,7 +1111,7 @@ function siteExtraCards() {
     <div class="row u-wrap u-g14">${chk('showPrices', 'Mostrar preços')}${chk('showTeam', 'Mostrar equipe')}${chk('showReviews', 'Mostrar avaliações')}${chk('showMap', 'Mostrar botão do mapa')}</div>
     ${ui.err && ui.err.startsWith('STY:') ? `<p class="err">${esc(ui.err.slice(4))}</p>` : ''}
     <div class="row"><button class="btn pri">Salvar aparência</button><a class="btn" href="${esc(S.siteUrl)}" target="_blank" rel="noopener">Ver a página</a></div></form>`;
-  if (!ui.sx) return style + (ui.sxErr ? `<div class="card">${errBox(ui.sxErr, 'sx-retry')}</div>` : '');
+  if (!ui.sx) { const w = ui.sxErr ? `<div class="card">${errBox(ui.sxErr, 'sx-retry')}</div>` : '<div class="card"><div class="empty">Carregando…</div></div>'; return { style, dom: w, tv: '', ref: w }; }
   const D = ui.sx.domain, R = ui.refs;
   const dom = `<form class="card u-col" data-form="domain-save"><h2>Domínio próprio</h2>
     <p class="mut u-m0 u-f13">Use um endereço seu, como <b>agenda.seusite.com.br</b>. O certificado HTTPS é emitido sozinho depois da verificação.${D.subdomain ? ` Seu endereço na plataforma continua valendo: <b>${esc(D.subdomain)}</b>.` : ''}</p>
@@ -1119,7 +1126,7 @@ function siteExtraCards() {
     <p class="mut u-m0 u-f13">Mande seu link para outros profissionais. Quem criar a conta por ele fica ligado a você.${R.reward ? ` <b>${esc(R.reward)}</b>` : ''}</p>
     <div class="linkbox"><span class="sp">${esc(R.link)}</span><button class="btn sm" data-act="copy-text" data-id="${esc(R.link)}">Copiar</button></div>
     ${R.referred.length ? `<table class="tbl"><thead><tr><th>Conta</th><th>Desde</th><th>Situação</th></tr></thead><tbody>${R.referred.map((r) => `<tr><td>${esc(r.name)}</td><td>${fd(r.since)}</td><td>${r.paying ? '<span class="chip ok">assinante</span>' : `<span class="chip">${esc(r.status)}</span>`}</td></tr>`).join('')}</tbody></table>` : '<p class="mut u-f13 u-m0">Ninguém entrou pelo seu link ainda.</p>'}</div>` : '';
-  return style + `<div class="cols-2">${dom}${tv}</div>` + ref;
+  return { style, dom, tv, ref };
 }
 
 // TV de chamada (/tv/<token>).
@@ -1296,6 +1303,7 @@ function pServicos() {
   if (!S.services.length) return `<div class="ph"><div><h1>Serviços</h1><p>O que aparece na sua página pública, com preço e duração.</p></div></div>
     <div class="empty">Nenhum serviço ainda. Comece com uma lista sugerida e ajuste depois.<div class="row u-jc u-mt12"><button class="btn pri" data-act="svc-suggest">Adicionar serviços sugeridos</button><button class="btn" data-act="svc-edit">Cadastrar do zero</button></div></div>`;
   return `<div class="ph"><div><h1>Serviços</h1><p>O que aparece na sua página, com preço e duração. Serviços pausados somem do agendamento.</p></div><span class="sp"></span><button class="btn pri" data-act="svc-edit">Novo serviço</button></div>
+  ${S.shop.starterServices ? `<div class="banner warn u-col10"><span>Estes são <b>serviços sugeridos</b> para ${esc((S.shop.nicheLabel || 'o seu ramo').toLowerCase())}. Ajuste nomes, preços e durações ao seu jeito, pause o que você não faz e cadastre o que faltar.</span><div><button class="btn sm" data-act="svc-reviewed">Já revisei, está tudo certo</button></div></div>` : ''}
   <div class="card"><div class="tw"><table class="tbl tbl-resp"><thead><tr><th>Serviço</th><th class="r">Duração</th><th class="r">Preço</th><th class="r">Feitos (3 meses)</th><th>Status</th><th></th></tr></thead><tbody>
   ${S.services.map((s) => `<tr><td class="td-main"><b>${esc(s.name)}</b><div class="mut u-f12">${esc(s.desc || '')}</div></td>
     <td class="r" data-lbl="Duração">${fdur(s.dur)}</td><td class="r" data-lbl="Preço">${brl(s.price)}</td><td class="r" data-lbl="Feitos (3m)">${cnt[s.id] || 0}</td>
@@ -1358,8 +1366,13 @@ function pFinanceiro() {
 const BR_TZ = [['America/Sao_Paulo', 'Brasília (SP, RJ, MG, Sul, GO, DF, BA, NE)'], ['America/Manaus', 'Amazonas (Manaus)'], ['America/Cuiaba', 'Mato Grosso (Cuiabá)'], ['America/Campo_Grande', 'Mato Grosso do Sul'], ['America/Porto_Velho', 'Rondônia'], ['America/Boa_Vista', 'Roraima'], ['America/Rio_Branco', 'Acre'], ['America/Belem', 'Pará (Belém)'], ['America/Noronha', 'Fernando de Noronha']];
 function pSite() {
   const sh = S.shop, R = sh.rules || { timezone: 'America/Sao_Paulo', slotStep: 15, bufferMin: 0, minNoticeMin: 10, maxDays: 60, cancelHours: 2 };
-  return `<div class="ph"><div><h1>Minha página e conta</h1><p>Edite os dados do seu link público de agendamento.</p></div><span class="sp"></span><a class="btn" href="${esc(S.siteUrl)}" target="_blank" rel="noopener">Abrir página</a></div>
-  <div class="cols-21">
+  // v1.3.7: a página ficou longa demais; agora é dividida em seções no topo.
+  const X = siteExtraParts();
+  const TABS = [['dados', 'Dados e link'], ['aparencia', 'Aparência'], ['agenda', 'Horários e regras'], ['recebimento', 'Pix e sinal'], ['dominio', 'Domínio e TV'], ['indique', 'Indique e ganhe'], ['privacidade', 'Segurança e privacidade']];
+  const T = TABS.some(([k]) => k === ui.siteTab) ? ui.siteTab : 'dados';
+  const bar = `<nav class="subtabs" aria-label="Seções">${TABS.map(([k, l]) => `<button class="${k === T ? 'on' : ''}" data-act="site-tab" data-id="${k}" ${k === T ? 'aria-current="page"' : ''}>${l}</button>`).join('')}</nav>`;
+  let body = '';
+  if (T === 'dados') body = `  <div class="cols-21">
     <form class="card u-col" data-form="site-save"><h2>Dados do estabelecimento</h2>
       <div class="form-grid"><label class="fld"><span>Nome</span><input name="name" id="st-name" required minlength="2" maxlength="60" value="${esc(sh.name)}"></label>
       <label class="fld"><span>Endereço do link</span><input name="slug" id="st-slug" required minlength="3" maxlength="40" pattern="[a-z0-9-]+" title="Use letras minúsculas, números e hífen" value="${esc(sh.slug)}"></label>
@@ -1375,26 +1388,19 @@ function pSite() {
       <p class="mut u-m0 u-f13">Cole na bio do Instagram e no status do WhatsApp. Imprima o QR Code para a recepção.</p>
       <div class="qr" id="qr" aria-label="QR code do link"></div></div>
   </div>
-  ${siteExtraCards()}
-  <form class="card" data-form="hours-save"><h2>Horário de funcionamento</h2><div class="hrs">
+`;
+  else if (T === 'aparencia') body = X.style + `  <div class="card"><h2>Avaliações e depoimentos</h2><p class="mut u-m0 u-f13">As <b>avaliações</b> chegam pelos próprios clientes: ao concluir um atendimento, o cliente recebe um link único para avaliar (régua em Lembretes). Só elas entram na nota da página. Os <b>depoimentos</b> são cadastrados por você e aparecem separados, identificados como cadastrados pelo estabelecimento.</p>
+    ${S.reviews.length ? S.reviews.map((r) => `<div class="row u-ais u-bt u-pt10 u-mt10"><div><b>${esc(r.name)}</b> ${r.source === 'cliente' ? '<span class="chip ok">Avaliação de cliente</span>' : '<span class="chip">Depoimento seu</span>'} <span class="u-stars">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</span><div class="mut u-f13">${esc(r.text)}</div><small class="mut">${fd(r.date)}</small></div><span class="sp"></span>${confBtn('rev-del', 'Excluir', r.source === 'cliente' ? 'Excluir avaliação' : 'Excluir depoimento', 'btn sm danger', r.id, r.source === 'cliente' ? 'A avaliação some da página e da nota. O cliente poderá avaliar de novo pelo mesmo link.' : 'O depoimento some da página pública.')}</div>`).join('') : '<p class="mut">Nenhuma avaliação ou depoimento ainda.</p>'}
+    <form class="u-col10 u-mt14" data-form="rev-new"><h3 class="u-f15 u-m0">Adicionar depoimento</h3><div class="form-grid">
+    <label class="fld"><span>De quem é o depoimento</span><input name="name" required minlength="2" maxlength="60" placeholder="Nome do cliente"></label>
+    <label class="fld"><span>Nota</span><select name="stars"><option value="5">5 estrelas</option><option value="4">4 estrelas</option><option value="3">3 estrelas</option><option value="2">2 estrelas</option><option value="1">1 estrela</option></select></label></div>
+    <label class="fld"><span>Depoimento</span><textarea name="text" required minlength="2" maxlength="500" placeholder="O que o cliente disse, com a autorização dele"></textarea></label>
+    <p class="mut u-m0 u-f12">Publique só depoimentos reais, com autorização de quem disse. Eles aparecem como “cadastrado pelo estabelecimento” e não entram na nota.</p>
+    <div><button class="btn">Adicionar depoimento</button></div></form></div>
+`;
+  else if (T === 'agenda') body = `  <form class="card" data-form="hours-save"><h2>Horário de funcionamento</h2><div class="hrs">
     ${[1, 2, 3, 4, 5, 6, 0].map((i) => { const h = sh.hours[i]; return `<b>${DOW[i]}</b><label class="check"><input type="checkbox" name="o${i}" id="h-o${i}" ${h ? 'checked' : ''}> Abre</label><input class="inp" type="time" name="a${i}" id="h-a${i}" value="${hm(h ? h[0] : 540)}" step="900" aria-label="${DOW[i]} abre às"><input class="inp" type="time" name="z${i}" id="h-z${i}" value="${hm(h ? h[1] : 1140)}" step="900" aria-label="${DOW[i]} fecha às">`; }).join('')}
   </div>${ui.err && ui.err.startsWith('H:') ? `<p class="err">${esc(ui.err.slice(2))}</p>` : ''}<div class="u-mt12"><button class="btn pri">Salvar horários</button></div></form>
-  ${(() => { const P = sh.payment || {}; return `<form class="card u-col" data-form="paycfg-save"><h2>Recebimento: Pix e sinal</h2>
-    <p class="mut u-m0 u-f13">O QR do Pix é gerado com a sua chave e o dinheiro cai direto na sua conta, sem intermediário. Por isso a confirmação é manual: a recepção confere o extrato e marca "Pix caiu".</p>
-    <div class="form-grid">
-    <label class="fld"><span>Tipo da chave</span><select name="pixKeyType" id="pc-type"><option value="">Escolha</option>${[['cpf', 'CPF'], ['cnpj', 'CNPJ'], ['email', 'E-mail'], ['telefone', 'Telefone'], ['aleatoria', 'Chave aleatória']].map(([v, l]) => `<option value="${v}" ${P.pixKeyType === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <label class="fld"><span>Chave Pix</span><input name="pixKey" id="pc-key" maxlength="77" value="${esc(P.pixKey || '')}"></label>
-    <label class="fld"><span>Nome do recebedor (até 25 letras)</span><input name="pixName" id="pc-name" maxlength="25" value="${esc(P.pixName || '')}" placeholder="${esc(sh.name)}"></label>
-    <label class="fld"><span>Cidade do recebedor</span><input name="pixCity" id="pc-city" maxlength="15" value="${esc(P.pixCity || '')}" placeholder="${esc(sh.city || '')}"></label>
-    <label class="fld"><span>Sinal no agendamento pela página</span><select name="depositMode" id="pc-mode"><option value="nenhum" ${P.depositMode === 'nenhum' ? 'selected' : ''}>Sem sinal</option><option value="percentual" ${P.depositMode === 'percentual' ? 'selected' : ''}>Percentual do valor</option><option value="fixo" ${P.depositMode === 'fixo' ? 'selected' : ''}>Valor fixo</option></select></label>
-    <label class="fld"><span>Valor do sinal (% ou R$)</span><input type="number" name="depositValue" id="pc-val" min="0" step="0.01" value="${esc(P.depositValue || '')}"></label></div>
-    <label class="fld"><span>Política do sinal (aparece para o cliente)</span><textarea name="depositPolicy" id="pc-pol" maxlength="300" placeholder="Ex.: o sinal é abatido no atendimento; remarcação grátis até 12h antes.">${esc(P.depositPolicy || '')}</textarea></label>
-    ${ui.err && ui.err.startsWith('PC:') ? `<p class="err">${esc(ui.err.slice(3))}</p>` : ''}
-    <div><button class="btn pri">Salvar recebimento</button></div></form>`; })()}
-  <form class="card u-col" data-form="questions-save"><h2>Perguntas antes do atendimento</h2>
-    <p class="mut u-m0 u-f13">Até 8 perguntas que o cliente responde ao agendar pela página (ex.: preferência, tipo de cabelo, objetivo). As respostas aparecem no agendamento. <b>Evite pedir dados de saúde</b>: eles são dados sensíveis na LGPD.</p>
-    ${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const q = (sh.questions || [])[i] || { label: '', type: 'texto', options: [], required: false }; return `<div class="qrow"><input class="inp" name="ql${i}" maxlength="120" placeholder="Pergunta ${i + 1}" value="${esc(q.label)}"><select class="inp" name="qt${i}"><option value="texto" ${q.type === 'texto' ? 'selected' : ''}>Texto</option><option value="sim_nao" ${q.type === 'sim_nao' ? 'selected' : ''}>Sim ou não</option><option value="opcoes" ${q.type === 'opcoes' ? 'selected' : ''}>Opções</option></select><input class="inp" name="qo${i}" maxlength="300" placeholder="Opções separadas por vírgula" value="${esc((q.options || []).join(', '))}"><label class="check"><input type="checkbox" name="qr${i}" ${q.required ? 'checked' : ''}> Obrigatória</label><input type="hidden" name="qi${i}" value="${esc(q.id || '')}"></div>`; }).join('')}
-    <div><button class="btn pri">Salvar perguntas</button></div></form>
   <form class="card u-col" data-form="rules-save"><h2>Regras da agenda</h2>
     <p class="mut u-m0 u-f13">Valem para a página de agendamento e para o painel. O expediente de cada profissional e os serviços que ele faz ficam em Equipe.</p>
     <div class="form-grid">
@@ -1406,22 +1412,36 @@ function pSite() {
     <label class="fld"><span>Cliente cancela ou remarca pelo link até (horas antes)</span><input type="number" name="cancelHours" id="rl-cancel" min="0" max="168" value="${R.cancelHours}"></label></div>
     ${ui.err && ui.err.startsWith('RL:') ? `<p class="err">${esc(ui.err.slice(3))}</p>` : ''}
     <div><button class="btn pri">Salvar regras</button></div></form>
-  <div class="card"><h2>Avaliações e depoimentos</h2><p class="mut u-m0 u-f13">As <b>avaliações</b> chegam pelos próprios clientes: ao concluir um atendimento, o cliente recebe um link único para avaliar (régua em Lembretes). Só elas entram na nota da página. Os <b>depoimentos</b> são cadastrados por você e aparecem separados, identificados como cadastrados pelo estabelecimento.</p>
-    ${S.reviews.length ? S.reviews.map((r) => `<div class="row u-ais u-bt u-pt10 u-mt10"><div><b>${esc(r.name)}</b> ${r.source === 'cliente' ? '<span class="chip ok">Avaliação de cliente</span>' : '<span class="chip">Depoimento seu</span>'} <span class="u-stars">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</span><div class="mut u-f13">${esc(r.text)}</div><small class="mut">${fd(r.date)}</small></div><span class="sp"></span>${confBtn('rev-del', 'Excluir', r.source === 'cliente' ? 'Excluir avaliação' : 'Excluir depoimento', 'btn sm danger', r.id, r.source === 'cliente' ? 'A avaliação some da página e da nota. O cliente poderá avaliar de novo pelo mesmo link.' : 'O depoimento some da página pública.')}</div>`).join('') : '<p class="mut">Nenhuma avaliação ou depoimento ainda.</p>'}
-    <form class="u-col10 u-mt14" data-form="rev-new"><h3 class="u-f15 u-m0">Adicionar depoimento</h3><div class="form-grid">
-    <label class="fld"><span>De quem é o depoimento</span><input name="name" required minlength="2" maxlength="60" placeholder="Nome do cliente"></label>
-    <label class="fld"><span>Nota</span><select name="stars"><option value="5">5 estrelas</option><option value="4">4 estrelas</option><option value="3">3 estrelas</option><option value="2">2 estrelas</option><option value="1">1 estrela</option></select></label></div>
-    <label class="fld"><span>Depoimento</span><textarea name="text" required minlength="2" maxlength="500" placeholder="O que o cliente disse, com a autorização dele"></textarea></label>
-    <p class="mut u-m0 u-f12">Publique só depoimentos reais, com autorização de quem disse. Eles aparecem como “cadastrado pelo estabelecimento” e não entram na nota.</p>
-    <div><button class="btn">Adicionar depoimento</button></div></form></div>
-  ${tfaCard()}
-  <form class="card u-col" data-form="password"><h2>Sua senha</h2>
+  <form class="card u-col" data-form="questions-save"><h2>Perguntas antes do atendimento</h2>
+    <p class="mut u-m0 u-f13">Até 8 perguntas que o cliente responde ao agendar pela página (ex.: preferência, tipo de cabelo, objetivo). As respostas aparecem no agendamento. <b>Evite pedir dados de saúde</b>: eles são dados sensíveis na LGPD.</p>
+    ${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const q = (sh.questions || [])[i] || { label: '', type: 'texto', options: [], required: false }; return `<div class="qrow"><input class="inp" name="ql${i}" maxlength="120" placeholder="Pergunta ${i + 1}" value="${esc(q.label)}"><select class="inp" name="qt${i}"><option value="texto" ${q.type === 'texto' ? 'selected' : ''}>Texto</option><option value="sim_nao" ${q.type === 'sim_nao' ? 'selected' : ''}>Sim ou não</option><option value="opcoes" ${q.type === 'opcoes' ? 'selected' : ''}>Opções</option></select><input class="inp" name="qo${i}" maxlength="300" placeholder="Opções separadas por vírgula" value="${esc((q.options || []).join(', '))}"><label class="check"><input type="checkbox" name="qr${i}" ${q.required ? 'checked' : ''}> Obrigatória</label><input type="hidden" name="qi${i}" value="${esc(q.id || '')}"></div>`; }).join('')}
+    <div><button class="btn pri">Salvar perguntas</button></div></form>
+`;
+  else if (T === 'recebimento') body = `  ${(() => { const P = sh.payment || {}; return `<form class="card u-col" data-form="paycfg-save"><h2>Recebimento: Pix e sinal</h2>
+    <p class="mut u-m0 u-f13">O QR do Pix é gerado com a sua chave e o dinheiro cai direto na sua conta, sem intermediário. Por isso a confirmação é manual: a recepção confere o extrato e marca "Pix caiu".</p>
+    <div class="form-grid">
+    <label class="fld"><span>Tipo da chave</span><select name="pixKeyType" id="pc-type"><option value="">Escolha</option>${[['cpf', 'CPF'], ['cnpj', 'CNPJ'], ['email', 'E-mail'], ['telefone', 'Telefone'], ['aleatoria', 'Chave aleatória']].map(([v, l]) => `<option value="${v}" ${P.pixKeyType === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="fld"><span>Chave Pix</span><input name="pixKey" id="pc-key" maxlength="77" value="${esc(P.pixKey || '')}"></label>
+    <label class="fld"><span>Nome do recebedor (até 25 letras)</span><input name="pixName" id="pc-name" maxlength="25" value="${esc(P.pixName || '')}" placeholder="${esc(sh.name)}"></label>
+    <label class="fld"><span>Cidade do recebedor</span><input name="pixCity" id="pc-city" maxlength="15" value="${esc(P.pixCity || '')}" placeholder="${esc(sh.city || '')}"></label>
+    <label class="fld"><span>Sinal no agendamento pela página</span><select name="depositMode" id="pc-mode"><option value="nenhum" ${P.depositMode === 'nenhum' ? 'selected' : ''}>Sem sinal</option><option value="percentual" ${P.depositMode === 'percentual' ? 'selected' : ''}>Percentual do valor</option><option value="fixo" ${P.depositMode === 'fixo' ? 'selected' : ''}>Valor fixo</option></select></label>
+    <label class="fld"><span>Valor do sinal (% ou R$)</span><input type="number" name="depositValue" id="pc-val" min="0" step="0.01" value="${esc(P.depositValue || '')}"></label></div>
+    <label class="fld"><span>Política do sinal (aparece para o cliente)</span><textarea name="depositPolicy" id="pc-pol" maxlength="300" placeholder="Ex.: o sinal é abatido no atendimento; remarcação grátis até 12h antes.">${esc(P.depositPolicy || '')}</textarea></label>
+    ${ui.err && ui.err.startsWith('PC:') ? `<p class="err">${esc(ui.err.slice(3))}</p>` : ''}
+    <div><button class="btn pri">Salvar recebimento</button></div></form>`; })()}
+`;
+  else if (T === 'dominio') body = `<div class="cols-2">${X.dom}${X.tv}</div>`;
+  else if (T === 'indique') body = X.ref;
+  else body = tfaCard() + `  <form class="card u-col" data-form="password"><h2>Sua senha</h2>
     <div class="form-grid"><label class="fld"><span>Senha atual</span><input type="password" name="current" id="pw-cur" required autocomplete="current-password"></label>
     <label class="fld"><span>Nova senha</span><input type="password" name="next" id="pw-next" required minlength="10" autocomplete="new-password"></label></div>
     ${ui.err && ui.err.startsWith('PW:') ? `<p class="err">${esc(ui.err.slice(3))}</p>` : ''}
     <div><button class="btn">Trocar senha</button></div></form>
-  <div class="card"><h2>Seus dados</h2><p class="mut u-m0 u-f13">Baixe tudo o que é do seu estabelecimento (serviços, equipe, clientes, agendamentos, financeiro, avaliações e lista de espera) num arquivo JSON. Use para guardar uma cópia ou levar para outro sistema. Veja também os <a href="/termos" target="_blank" rel="noopener">Termos de uso</a> e o <a href="/privacidade" target="_blank" rel="noopener">Aviso de privacidade</a>.</p><div class="u-mt12"><button class="btn" data-act="export-data" ${ui.busy ? 'disabled' : ''}>Exportar meus dados</button></div></div>
-  <div class="card"><h2>Sessões</h2><p class="mut u-m0 u-f13">Se um aparelho foi perdido ou você desconfia de acesso indevido, encerre a sessão em todos os dispositivos, inclusive neste. Você vai precisar entrar de novo.</p><div class="u-mt12">${confBtn('logout-all', 'Sair de todos os dispositivos', 'Encerrar tudo?', 'btn danger', '')}</div></div>`;
+  <div class="card"><h2>Sessões</h2><p class="mut u-m0 u-f13">Se um aparelho foi perdido ou você desconfia de acesso indevido, encerre a sessão em todos os dispositivos, inclusive neste. Você vai precisar entrar de novo.</p><div class="u-mt12">${confBtn('logout-all', 'Sair de todos os dispositivos', 'Encerrar tudo?', 'btn danger', '')}</div></div>  <div class="card"><h2>Seus dados</h2><p class="mut u-m0 u-f13">Baixe tudo o que é do seu estabelecimento (serviços, equipe, clientes, agendamentos, financeiro, avaliações e lista de espera) num arquivo JSON. Use para guardar uma cópia ou levar para outro sistema. Veja também os <a href="/termos" target="_blank" rel="noopener">Termos de uso</a> e o <a href="/privacidade" target="_blank" rel="noopener">Aviso de privacidade</a>.</p><div class="u-mt12"><button class="btn" data-act="export-data" ${ui.busy ? 'disabled' : ''}>Exportar meus dados</button></div></div>
+  <div class="card"><h2>Documentos</h2><p class="mut u-m0 u-f13">Os textos que você aceitou ao criar a conta. Eles valem também para os dados dos seus clientes que ficam guardados aqui.</p><div class="row u-wrap u-mt10"><a class="btn" href="/termos" target="_blank" rel="noopener">Termos de uso</a><a class="btn" href="/privacidade" target="_blank" rel="noopener">Aviso de privacidade</a></div></div>
+`;
+  return `<div class="ph"><div><h1>Minha página e conta</h1><p>Dados da sua página de agendamento, regras da agenda, recebimento e segurança da conta.</p></div><span class="sp"></span><a class="btn" href="${esc(S.siteUrl)}" target="_blank" rel="noopener">Abrir página</a></div>
+${bar}${body}`;
 }
 function drawQR() {
   const el = document.getElementById('qr'); if (!el) return;
@@ -1444,6 +1464,16 @@ function adminPane() { return ({ geral: aGeral, contas: aContas, planos: aPlanos
 // v1.3.0/P0-6: registro de auditoria (só leitura; o banco não aceita
 // alterar nem apagar linhas).
 const AUDIT_LABEL = {
+  login: 'Entrou no sistema', '2fa.ligar': 'Ligou a verificação em duas etapas', '2fa.desligar': 'Desligou a verificação em duas etapas', '2fa.desligar_pelo_admin': 'Admin desligou a verificação em duas etapas da conta',
+  'agenda.trocar_fuso': 'Trocou o fuso horário', 'api.criar_chave': 'Criou chave de API', 'api.revogar_chave': 'Revogou chave de API',
+  'caixa.receber': 'Registrou recebimento no caixa', 'caixa.estornar': 'Estornou recebimento',
+  'cliente.cancelar': 'Cliente cancelou pelo link', 'cliente.confirmar_presenca': 'Cliente confirmou presença', 'cliente.remarcar': 'Cliente remarcou pelo link', 'clientes.importar': 'Importou clientes de planilha',
+  'dominio.definir': 'Definiu domínio próprio', 'dominio.remover': 'Removeu domínio próprio', 'dominio.verificar': 'Verificou domínio próprio',
+  'equipe.criar_acesso': 'Criou acesso para a equipe', 'equipe.alterar_acesso': 'Alterou acesso da equipe', 'equipe.senha_provisoria': 'Gerou senha provisória para a equipe',
+  'orcamento.criar': 'Criou orçamento', 'orcamento.aprovado': 'Cliente aprovou orçamento', 'orcamento.recusado': 'Cliente recusou orçamento',
+  'pacote.vender': 'Vendeu pacote', 'pacote.cancelar': 'Cancelou pacote', 'pagamento.trocar_chave_pix': 'Trocou a chave Pix',
+  'suporte.responder': 'Respondeu chamado de suporte', 'suporte.fechar': 'Fechou chamado de suporte',
+  'tv.gerar_link': 'Gerou link da TV', 'tv.desligar': 'Desligou a TV', 'webhook.criar': 'Criou webhook', 'webhook.remover': 'Removeu webhook', 'whatsapp.configurar': 'Configurou o WhatsApp',
   login: 'Entrou', 'senha.trocar': 'Trocou a senha', 'senha.recuperar': 'Recuperou a senha', 'sessoes.encerrar_todas': 'Encerrou todas as sessões',
   'termos.aceitar': 'Aceitou os termos', 'conta.cadastro': 'Criou a conta', 'conta.exportar': 'Exportou os dados',
   'agendamento.situacao': 'Mudou a situação de um agendamento', 'agendamento.remarcar': 'Remarcou um agendamento',
@@ -1462,6 +1492,24 @@ async function loadAudit(more) {
   } catch (e) { ui.audErr = e.message; }
   render();
 }
+// v1.3.7: detalhe completo de uma linha da auditoria.
+const ROLE_LBL = { admin: 'Admin da plataforma', owner: 'Dono da conta', recepcao: 'Recepção', profissional: 'Profissional', publico: 'Visitante (página pública)', sistema: 'Sistema (tarefa automática)' };
+function audDetail(e, accName) {
+  const d = new Date(e.at);
+  const when = d.toLocaleString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const metaRows = Object.entries(e.meta || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v) ? v.join(' para ') : typeof v === 'object' && v ? JSON.stringify(v) : String(v))}</dd>`).join('');
+  return `<tr class="aud-det"><td colspan="6"><dl class="aud-dl">
+    <dt>Quando</dt><dd>${esc(when)}</dd>
+    <dt>Quem</dt><dd>${esc(e.actorEmail || '(sem login)')}</dd>
+    <dt>Papel</dt><dd>${esc(ROLE_LBL[e.actorRole] || e.actorRole || '')}</dd>
+    <dt>Conta</dt><dd>${esc(accName(e.tenantId))}</dd>
+    <dt>Ação</dt><dd>${esc(AUDIT_LABEL[e.action] || e.action)} <code>${esc(e.action)}</code></dd>
+    ${e.target ? `<dt>Registro afetado</dt><dd>${esc(e.target)}</dd>` : ''}
+    <dt>IP</dt><dd>${esc(e.ip || 'não registrado')}</dd>
+    ${metaRows}
+    <dt>Nº do registro</dt><dd>${esc(e.id)}</dd>
+  </dl><p class="mut u-f12 u-m0">Por privacidade, o registro guarda só identificadores e os campos alterados, nunca nome ou telefone de cliente, senha ou código de acesso.</p></td></tr>`;
+}
 function aAuditoria() {
   if (!ui.audList && !ui.audErr) { if (!ui.audLoading) { ui.audLoading = true; loadAudit().finally(() => { ui.audLoading = false; }); } return '<div class="ph"><div><h1>Auditoria</h1></div></div><div class="loading">Carregando…</div>'; }
   const accName = (id) => (S.accounts.find((a) => a.id === id) || {}).name || (id ? 'Conta #' + id : 'Plataforma');
@@ -1470,8 +1518,8 @@ function aAuditoria() {
   return `<div class="ph"><div><h1>Auditoria</h1><p>Quem fez o quê, em qual conta e quando. As linhas não podem ser alteradas nem apagadas.</p></div></div>
   <div class="row u-mb12"><select class="inp u-wa" data-chg="aud-tenant" id="aud-tenant" aria-label="Filtrar por conta"><option value="">Todas as contas</option>${S.accounts.map((a) => `<option value="${a.id}" ${ui.audTenant === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
   ${ui.audErr ? `<div class="banner bad">Não consegui carregar. ${esc(ui.audErr)} <button class="btn sm" data-act="aud-retry">Tentar de novo</button></div>` : ''}
-  <div class="card"><div class="tw"><table class="tbl tbl-resp"><thead><tr><th>Quando</th><th>Quem</th><th>Conta</th><th>Ação</th><th>Detalhes</th></tr></thead><tbody>
-  ${(ui.audList || []).map((e) => `<tr><td data-lbl="Quando">${fdt(e.at)}</td><td data-lbl="Quem">${esc(e.actorEmail || (e.actorRole === 'publico' ? 'Visitante' : 'Sistema'))}</td><td data-lbl="Conta">${esc(accName(e.tenantId))}</td><td class="td-main" data-lbl="Ação">${esc(AUDIT_LABEL[e.action] || e.action)}</td><td data-lbl="Detalhes" class="mut u-f12">${meta(e.meta)}${e.target ? (meta(e.meta) ? ', ' : '') + esc(e.target) : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="td-empty"><div class="empty">Nada registrado ainda.</div></td></tr>'}
+  <div class="card"><div class="tw"><table class="tbl tbl-resp"><thead><tr><th>Quando</th><th>Quem</th><th>Conta</th><th>Ação</th><th>Detalhes</th><th></th></tr></thead><tbody>
+  ${(ui.audList || []).map((e) => `<tr class="${ui.audOpen === e.id ? 'aud-on' : ''}"><td data-lbl="Quando">${fdt(e.at)}</td><td data-lbl="Quem">${esc(e.actorEmail || (e.actorRole === 'publico' ? 'Visitante' : 'Sistema'))}</td><td data-lbl="Conta">${esc(accName(e.tenantId))}</td><td class="td-main" data-lbl="Ação">${esc(AUDIT_LABEL[e.action] || e.action)}</td><td data-lbl="Detalhes" class="mut u-f12">${meta(e.meta)}${e.target ? (meta(e.meta) ? ', ' : '') + esc(e.target) : ''}</td><td class="r"><button class="btn sm" data-act="aud-open" data-id="${e.id}" aria-expanded="${ui.audOpen === e.id}">${ui.audOpen === e.id ? 'Fechar' : 'Ver detalhes'}</button></td></tr>${ui.audOpen === e.id ? audDetail(e, accName) : ''}`).join('') || '<tr><td colspan="6" class="td-empty"><div class="empty">Nada registrado ainda.</div></td></tr>'}
   </tbody></table></div>${ui.audList && ui.audList.length < ui.audTotal ? `<div class="u-mt12"><button class="btn" data-act="aud-more">Carregar mais (${ui.audList.length} de ${ui.audTotal})</button></div>` : ''}</div>`;
 }
 function mrrAt(date) {
@@ -1504,7 +1552,8 @@ function aGeral() {
   </div>
   <div class="cols-21">
     <div class="card"><h2>MRR <small>últimos 12 meses</small></h2><div class="chart">${areaChart(pts)}</div></div>
-    <div class="card"><h2>Receita por plano</h2>${byPlan.map((x) => `<div class="hbar"><span class="lb">${esc(x.p.name)} <span class="mut">(${x.n})</span></span><span class="b"><i class="${w5(mrr ? x.v / mrr * 100 : 0)}"></i></span><span class="num">${brl(x.v)}</span></div>`).join('')}</div>
+    <div class="card"><h2>Receita por plano</h2>${byPlan.map((x) => `<div class="hbar"><span class="lb">${esc(x.p.name)} <span class="mut">(${x.n})</span></span><span class="b"><i class="${w5(mrr ? x.v / mrr * 100 : 0)}"></i></span><span class="num">${brl(x.v)}</span></div>`).join('')}
+      <h3 class="u-f15 u-m0 u-mt14">Contas por situação</h3>${(() => { const tot = S.accounts.length || 1; return [['trial', 'Em teste'], ['ativo', 'Pagantes'], ['cortesia', 'Cortesia'], ['vencido', 'Teste vencido'], ['cancelado', 'Canceladas']].map(([k, l]) => { const n = S.accounts.filter((a) => a.status === k).length; return `<div class="hbar"><span class="lb">${l}</span><span class="b"><i class="${w5(n / tot * 100)}"></i></span><span class="num">${n}</span></div>`; }).join(''); })()}</div>
   </div>
   <div class="card"><h2>Atividade recente</h2>${ev.length ? `<div class="feed">${ev.slice(0, 8).map(([dt, t, k]) => `<div><span class="chip ${k === 'Cancelamento' ? 'bad' : k === 'Assinatura' ? 'ok' : 'acc'}">${k}</span><span>${t}</span><time>${diffD(T, dt) === 0 ? 'hoje' : diffD(T, dt) === 1 ? 'ontem' : 'há ' + diffD(T, dt) + ' dias'}</time></div>`).join('')}</div>` : '<div class="empty">Nenhuma conta ainda.</div>'}</div>`;
 }
@@ -1535,9 +1584,9 @@ function aPlanos() {
   return `<div class="ph"><div><h1>Planos</h1><p>Valores exibidos na página inicial. Planos inativos ficam ocultos.</p></div><span class="sp"></span><button class="btn pri" data-act="plan-edit">Novo plano</button></div>
   <div class="plans">${S.plans.map((p) => { const n = S.accounts.filter((a) => a.planId === p.id && a.status === 'ativo').length; return `<div class="card plan ${p.highlight ? 'hl' : ''}">
     <div class="row"><h2 class="u-m0">${esc(p.name)}</h2><span class="sp"></span>${p.highlight ? '<span class="chip acc">Destaque</span>' : ''}${p.active ? '' : '<span class="chip">Inativo</span>'}</div>
-    <div class="pr">${brl(p.price)}<small> /mês</small></div><div class="mut u-f13">Até ${p.units} ${plu(p.units, 'profissional ativo', 'profissionais ativos')}, ${n} conta${n === 1 ? '' : 's'} ativa${n === 1 ? '' : 's'}, ${brl(n * p.price)}/mês</div>
+    <div class="pr">${brl(p.price)}<small> /mês</small></div><div class="plan-meta"><span>Até ${p.units} ${plu(p.units, 'profissional', 'profissionais')}</span><span>${n} ${plu(n, 'conta pagante', 'contas pagantes')}</span><span>${brl(n * p.price)}/mês</span></div>
     <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
-    <div class="row u-mta"><button class="btn sm" data-act="plan-edit" data-id="${p.id}">Editar</button><button class="btn sm" data-act="plan-toggle" data-id="${p.id}">${p.active ? 'Desativar' : 'Ativar'}</button><button class="btn sm" data-act="plan-hl" data-id="${p.id}">${p.highlight ? 'Tirar destaque' : 'Destacar'}</button>${confBtn('plan-del', 'Excluir', 'Excluir plano', 'btn sm danger', p.id, 'Não dá para desfazer. Com contas nesse plano, a exclusão é recusada, desative o plano.')}</div></div>`; }).join('')}</div>`;
+    <div class="plan-acts u-mta"><button class="btn sm" data-act="plan-edit" data-id="${p.id}">Editar</button><details class="more" ${ui.confirm === 'plan-del' + p.id ? 'open' : ''}><summary class="btn sm" aria-label="Mais ações">Mais</summary><div class="more-menu"><button class="btn sm" data-act="plan-hl" data-id="${p.id}">${p.highlight ? 'Tirar destaque' : 'Destacar'}</button><button class="btn sm" data-act="plan-toggle" data-id="${p.id}">${p.active ? 'Desativar' : 'Ativar'}</button>${confBtn('plan-del', 'Excluir', 'Excluir plano', 'btn sm danger', p.id, 'Não dá para desfazer. Com contas nesse plano, a exclusão é recusada: desative o plano.')}</div></details></div></div>`; }).join('')}</div>`;
 }
 function aConfig() {
   const b = S.brand;
@@ -1690,7 +1739,8 @@ Hidratação; 2; 40"></textarea>
   if (m.type === 'acc') return wrap('Nova conta', `<form class="u-col" data-form="acc-new"><div class="form-grid">
     <label class="fld"><span>Nome do estabelecimento</span><input name="name" id="ac-name" required minlength="2" maxlength="60"></label>
     <label class="fld"><span>E-mail do dono</span><input type="email" name="email" id="ac-email" required></label>
-    <label class="fld"><span>Plano</span><select name="planId" id="ac-plan">${S.plans.filter((p) => p.active).map((p) => `<option value="${p.id}">${esc(p.name)}, ${brl(p.price)}</option>`).join('')}</select></label></div>
+    <label class="fld"><span>Plano</span><select name="planId" id="ac-plan">${S.plans.filter((p) => p.active).map((p) => `<option value="${p.id}">${esc(p.name)}, ${brl(p.price)}</option>`).join('')}</select></label>
+    <label class="fld"><span>Ramo do negócio</span><select name="niche" id="ac-niche">${NICHE_LIST.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select></label></div>
     <p class="mut u-m0 u-f13">A conta começa com ${S.brand.trialDays} dias de teste. Geramos uma senha provisória para enviar ao dono.</p>
     ${footer('Criar conta')}</form>`);
   if (m.type === 'plan') {
@@ -1754,6 +1804,7 @@ const ACT = {
   'copy-pix': (el, id) => copy(id, 'Código Pix copiado.'),
   'copy-text': (el, id) => copy(id, 'Copiado.'),
   'totp-back': () => { ui.totpTicket = null; ui.err = null; render(); },
+  'site-tab': (el, id) => { ui.siteTab = id; ui.err = null; render(); if (id === 'dados') drawQR(); window.scrollTo(0, 0); },
   'tfa-done': () => { ui.tfa.codes = null; if (ui.tfaForce) { ui.tfaForce = false; boot(); } else render(); },
   'tfa-cancel': () => { ui.tfa.setup = null; render(); },
   'ap-call': async (el, id) => { try { const r = await api('POST', '/api/app/appointments/' + id + '/call'); const a = S.appts.find((x) => x.id === id); if (a) { a.calledAt = r.calledAt; a.checkedInAt = a.checkedInAt || r.calledAt; } reindex(); if (ui.pane === 'caixa') loadCash(); else render(); toast('Cliente chamado na TV.'); } catch (e) { toast(e.message); } },
@@ -1840,6 +1891,7 @@ const ACT = {
   'cli-del': async (el, id) => { if (!armed('cli-del', id)) return; const r = await api('DELETE', '/api/app/clients/' + id); if (r.anonymized) { upsert(S.clients, r.client); toast('Cliente anonimizado: o histórico de agendamentos foi mantido, sem nome e telefone (LGPD).'); } else { S.clients = S.clients.filter((c) => c.id !== id); if (S.clientsTotal) S.clientsTotal--; } render(); },
   'rev-del': async (el, id) => { if (!armed('rev-del', id)) return; await api('DELETE', '/api/app/reviews/' + id); S.reviews = S.reviews.filter((x) => x.id !== id); render(); },
   'svc-edit': (el, id) => openModal('svc', id),
+  'svc-reviewed': async () => { try { await api('POST', '/api/app/services/reviewed'); S.shop.starterServices = false; render(); toast('Pronto. Seus serviços estão revisados.'); } catch (e) { toast(e.message); } },
   'svc-suggest': async () => { const r = await api('POST', '/api/app/services/suggested'); S.services = r.services; toast('Serviços adicionados. Ajuste os preços se precisar.'); },
   'svc-toggle': async (el, id) => { const s = svc(id); const r = await api('PUT', '/api/app/services/' + id, { active: !s.active }); upsert(S.services, r.service); render(); },
   'svc-del': async (el, id) => { if (!armed('svc-del', id)) return; await api('DELETE', '/api/app/services/' + id); S.services = S.services.filter((s) => s.id !== id); render(); },
@@ -1913,6 +1965,7 @@ const ACT = {
   // admin
   'acc-f': (el, id) => { ui.accF = id; render(); },
   'aud-more': () => loadAudit(true),
+  'aud-open': (el, id) => { ui.audOpen = ui.audOpen === id ? null : id; render(); },
   'aud-retry': () => { ui.audErr = null; ui.audList = null; render(); },
   'acc-new': () => openModal('acc'),
   'acc-status': async (el, val) => { const [id, status] = val.split('|'); const r = await api('PATCH', '/api/admin/accounts/' + id, { status }); upsert(S.accounts, r.account); toast(status === 'ativo' ? r.account.name + ' ativada.' : r.account.name + ' agora usa de cortesia e não entra no MRR.'); },
@@ -2046,7 +2099,7 @@ const FORM = {
   'svc-save': async (d) => {
     const body = { name: d.name, dur: +d.dur, price: +d.price, desc: d.desc, returnDays: d.returnDays === '' ? null : +d.returnDays };
     const r = ui.modal.id ? await api('PUT', '/api/app/services/' + ui.modal.id, body) : await api('POST', '/api/app/services', body);
-    upsert(S.services, r.service); ui.modal = null; toast('Serviço salvo. Já aparece na sua página.');
+    upsert(S.services, r.service); S.shop.starterServices = false; ui.modal = null; toast('Serviço salvo. Já aparece na sua página.');
   },
   'stf-save': async (d) => {
     let hours = null;

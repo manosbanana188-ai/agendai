@@ -7,3 +7,5 @@ agendai.service
 backup.sh
 smoke-test.js
 turso-mock.js
+seed-demo.js
+seed-util.js
