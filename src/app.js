@@ -336,17 +336,8 @@ function homeView() {
 
     <section class="home-sec" id="recursos">
       <h2 class="home-h2">Tudo o que o seu negócio usa no dia a dia</h2>
-      <p class="home-sub">Um sistema só para agenda, clientes, caixa e equipe. Sem planilha, sem caderno, sem ficar respondendo "tem horário?" o dia inteiro.</p>
-      <div class="feat-grid">
-        ${[
-          ['Agenda e página', 'Seu link de agendamento', ['Página com seus serviços, equipe, avaliações, endereço e horários', 'Cliente agenda sozinho, 24 horas, pelo celular', 'Perguntas antes do horário (ex.: alergias, referência)', 'Sua cor, texto de apresentação e Instagram', 'Endereço próprio: seunegocio.agendai.com.br ou seu domínio']],
-          ['Contra faltas', 'Menos cadeira vazia', ['Confirmação e lembretes no WhatsApp (véspera e 2h antes)', 'Cliente responde 1 para confirmar ou 2 para remarcar', 'Link para o cliente remarcar ou cancelar sozinho', 'Sinal por Pix para segurar o horário', 'Lista de espera que avisa quando abre uma vaga']],
-          ['Caixa e recepção', 'O dia organizado', ['Fila do dia com chegada dos clientes', 'TV da recepção que chama o cliente pelo nome', 'Recebimento por Pix (com QR Code), dinheiro e cartão', 'Pacotes de sessões e orçamentos aprovados pelo link', 'Fechamento do caixa por forma de pagamento']],
-          ['Clientes', 'Relacionamento que traz de volta', ['Histórico de visitas, gastos e faltas de cada cliente', 'Quem sumiu e quem costuma faltar, com mensagem pronta', 'Etiquetas, origem (Instagram, indicação) e importação de planilha', 'Pedido de avaliação depois do atendimento', 'Conversas do WhatsApp no painel']],
-          ['Equipe e financeiro', 'Cada um no seu papel', ['Acesso para recepção e para cada profissional', 'Profissional vê só a própria agenda', 'Comissão calculada por atendimento', 'Despesas, contas fixas e resultado do mês', 'Relatórios de faltas, retorno e origem dos clientes']],
-          ['Segurança e integrações', 'Feito para crescer', ['Verificação em duas etapas no login', 'Registro de quem fez o quê (auditoria)', 'Exportação dos seus dados quando quiser', 'API e webhooks para site, planilhas e automações', 'Suporte pelo próprio painel']],
-        ].map(([tag, t, items]) => `<div class="card feat-card"><span class="num-tag">${tag}</span><b>${t}</b><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul></div>`).join('')}
-      </div>
+      <p class="home-sub">Escolha uma área e veja como fica na prática.</p>
+      ${homeFeatures()}
     </section>
 
     <section class="home-sec home-band" id="para-quem">
@@ -393,6 +384,60 @@ function topBarHome() {
     <a class="btn sm" href="/app">Entrar</a>
     <a class="btn sm pri" href="/cadastro">Criar conta</a>
   </div></header>`;
+}
+// v1.3.7: recursos da página do produto, interativos (área à esquerda,
+// explicação e uma prévia da tela à direita). Sem rotação automática: a
+// pessoa escolhe no próprio ritmo.
+const HOME_FEATS = [
+  { id: 'agenda', tab: 'Agenda e página', sub: 'Seu link de agendamento', title: 'O cliente agenda sozinho, a qualquer hora',
+    text: 'Sua página mostra serviços, equipe, avaliações e endereço. O cliente escolhe o que quer e vê só os horários livres de verdade.',
+    items: ['Funciona no celular, sem baixar aplicativo', 'Perguntas antes do horário, como alergias ou referência', 'Sua cor, sua apresentação e seu Instagram', 'Endereço próprio, com o seu domínio se quiser'] },
+  { id: 'faltas', tab: 'Contra faltas', sub: 'Menos cadeira vazia', title: 'Lembrete no WhatsApp e resposta em um toque',
+    text: 'Confirmação na hora do agendamento, lembrete na véspera e duas horas antes. O cliente responde 1 para confirmar ou 2 para remarcar.',
+    items: ['Sinal por Pix para segurar o horário', 'Link para o cliente remarcar ou cancelar sozinho', 'Lista de espera avisa quando abre uma vaga', 'Conversas do WhatsApp dentro do painel'] },
+  { id: 'caixa', tab: 'Caixa e recepção', sub: 'O dia organizado', title: 'Chegada, chamada e pagamento no mesmo lugar',
+    text: 'A recepção marca quem chegou, chama o cliente pela TV e registra o pagamento. No fim do dia, o caixa fecha por forma de pagamento.',
+    items: ['Pix com QR Code na hora, dinheiro e cartão', 'TV da recepção chamando pelo nome', 'Pacotes de sessões com saldo', 'Orçamento que o cliente aprova pelo link'] },
+  { id: 'clientes', tab: 'Clientes', sub: 'Relacionamento que traz de volta', title: 'Saiba quem sumiu e chame de volta',
+    text: 'Cada cliente tem histórico de visitas, gastos e faltas. O sistema mostra quem passou do tempo de voltar, com a mensagem pronta.',
+    items: ['Etiquetas e origem (Instagram, indicação, Google)', 'Importação da sua planilha de clientes', 'Pedido de avaliação depois do atendimento', 'Quem costuma faltar aparece separado'] },
+  { id: 'equipe', tab: 'Equipe e financeiro', sub: 'Cada um no seu papel', title: 'Comissão calculada, resultado do mês claro',
+    text: 'Recepção e profissionais têm acesso próprio. O financeiro soma receita, comissões e despesas e mostra quanto sobrou.',
+    items: ['Profissional vê só a própria agenda', 'Comissão por atendimento, sem planilha', 'Contas fixas e despesas do mês', 'Relatórios de faltas, retorno e origem'] },
+  { id: 'seguranca', tab: 'Segurança e integrações', sub: 'Feito para crescer', title: 'Seus dados protegidos e conectados',
+    text: 'Verificação em duas etapas no login, registro de quem fez o quê e exportação dos seus dados quando quiser.',
+    items: ['API e webhooks para site e automações', 'Funciona com n8n, Make e Zapier', 'Cada ação fica registrada na auditoria', 'Suporte direto pelo painel'] },
+];
+function featMock(id) {
+  if (id === 'agenda') return `<div class="mk mk-book"><div class="mk-hd"><b>Studio Bela</b><span class="mk-chip ok">Aberto agora</span></div>
+    <div class="mk-lbl">Serviço</div><div class="mk-row"><span class="mk-pill on">Escova</span><span class="mk-pill">Corte</span><span class="mk-pill">Hidratação</span></div>
+    <div class="mk-lbl">Terça, 15 de dezembro</div><div class="mk-slots">${['09:00', '10:30', '11:15', '14:30', '15:15', '16:00'].map((t) => `<span class="${t === '14:30' ? 'on' : ''}">${t}</span>`).join('')}</div>
+    <div class="mk-btn">Confirmar agendamento</div></div>`;
+  if (id === 'faltas') return `<div class="mk mk-chat"><div class="mk-hd"><b>WhatsApp</b><span class="mut">Studio Bela</span></div>
+    <div class="mk-msg out">Oi, Ana! Lembrete: amanhã às 14:30, Escova com Júlia. Responda 1 para confirmar ou 2 para remarcar.</div>
+    <div class="mk-msg in">1</div><div class="mk-msg out">Presença confirmada. Até amanhã!</div>
+    <div class="mk-foot"><span class="mk-chip ok">Confirmado</span><span class="mut">agenda atualizada sozinha</span></div></div>`;
+  if (id === 'caixa') return `<div class="mk mk-cash"><div class="mk-hd"><b>Caixa de hoje</b><span class="mut">terça</span></div>
+    ${[['Ana Souza', 'Escova', 'Pix', 'R$ 60,00'], ['Carla Lima', 'Corte', 'Cartão', 'R$ 80,00'], ['Rita Alves', 'Hidratação', 'Dinheiro', 'R$ 70,00']].map(([n, sv, m, v]) => `<div class="mk-line"><div><b>${n}</b><span class="mut">${sv}</span></div><span class="mk-chip">${m}</span><b class="mk-val">${v}</b></div>`).join('')}
+    <div class="mk-tot"><span>Total do dia</span><b>R$ 210,00</b></div></div>`;
+  if (id === 'clientes') return `<div class="mk mk-cli"><div class="mk-hd"><b>Precisam voltar</b><span class="mut">3 clientes</span></div>
+    ${[['Marina Costa', '45 dias sem vir', '12 visitas'], ['Paula Reis', '38 dias sem vir', '7 visitas'], ['Lúcia Prado', '31 dias sem vir', '4 visitas']].map(([n, d, v]) => `<div class="mk-line"><div><b>${n}</b><span class="mut">${d}, ${v}</span></div><span class="mk-act">Chamar no WhatsApp</span></div>`).join('')}</div>`;
+  if (id === 'equipe') return `<div class="mk mk-fin"><div class="mk-hd"><b>Dezembro</b><span class="mut">até hoje</span></div>
+    <div class="mk-kpis"><div><span class="mut">Receita</span><b>R$ 8.420</b></div><div><span class="mut">Comissões</span><b>R$ 3.110</b></div><div class="hl"><span>Sobrou</span><b>R$ 4.010</b></div></div>
+    ${[['Júlia', '40%', 'R$ 1.380'], ['Renata', '35%', 'R$ 1.020'], ['Bruno', '35%', 'R$ 710']].map(([n, p, v]) => `<div class="mk-line"><div><b>${n}</b><span class="mut">comissão de ${p}</span></div><b class="mk-val">${v}</b></div>`).join('')}</div>`;
+  return `<div class="mk mk-sec"><div class="mk-hd"><b>Entrar no painel</b><span class="mk-chip ok">Protegido</span></div>
+    <div class="mk-lbl">Código do app autenticador</div><div class="mk-code">${['4', '8', '2', '1', '9', '6'].map((d) => `<span>${d}</span>`).join('')}</div>
+    <div class="mk-line"><div><b>Webhook</b><span class="mut">agendamento criado</span></div><span class="mk-chip ok">Entregue</span></div>
+    <div class="mk-line"><div><b>Chave de API</b><span class="mut">agk_7Hq2••••</span></div><span class="mk-chip">Leitura</span></div></div>`;
+}
+function homeFeatures() {
+  const cur = HOME_FEATS.find((f) => f.id === ui.homeFeat) || HOME_FEATS[0];
+  return `<div class="fx">
+    <div class="fx-tabs" role="tablist" aria-label="Áreas do sistema">${HOME_FEATS.map((f) => `<button role="tab" id="fx-${f.id}" aria-controls="fx-panel" aria-selected="${f.id === cur.id}" class="${f.id === cur.id ? 'on' : ''}" data-act="home-feat" data-id="${f.id}"><b>${f.tab}</b><span>${f.sub}</span></button>`).join('')}</div>
+    <div class="fx-panel" id="fx-panel" role="tabpanel" aria-labelledby="fx-${cur.id}">
+      <div class="fx-copy"><h3>${cur.title}</h3><p>${cur.text}</p><ul>${cur.items.map((x) => `<li>${x}</li>`).join('')}</ul><a class="btn pri" href="/cadastro">Testar grátis</a></div>
+      <div class="fx-mock" aria-hidden="true">${featMock(cur.id)}</div>
+    </div></div>`;
 }
 function signupView() {
   return `<div class="signup"><form class="card" data-form="signup">
@@ -1804,6 +1849,7 @@ const ACT = {
   'copy-pix': (el, id) => copy(id, 'Código Pix copiado.'),
   'copy-text': (el, id) => copy(id, 'Copiado.'),
   'totp-back': () => { ui.totpTicket = null; ui.err = null; render(); },
+  'home-feat': (el, id) => { ui.homeFeat = id; render(); const b = document.getElementById('fx-' + id); if (b) { b.focus({ preventScroll: true }); try { b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch { /* navegador antigo */ } } },
   'site-tab': (el, id) => { ui.siteTab = id; ui.err = null; render(); if (id === 'dados') drawQR(); window.scrollTo(0, 0); },
   'tfa-done': () => { ui.tfa.codes = null; if (ui.tfaForce) { ui.tfaForce = false; boot(); } else render(); },
   'tfa-cancel': () => { ui.tfa.setup = null; render(); },
@@ -2263,6 +2309,13 @@ document.addEventListener('input', (e) => {
   if (el.dataset.live) { ui[el.dataset.live] = el.value; ui.focus = el.id; render(); }
   // Caixa: troco calculado enquanto digita (v1.3.2).
   if (el.dataset.livePay && ui.pay) { ui.pay[el.dataset.livePay] = el.value; if (el.dataset.livePay === 'amount') ui.pay.pix = null; ui.focus = el.id; render(); }
+});
+// Setas do teclado trocam a área na lista de recursos da página do produto.
+document.addEventListener('keydown', (e) => {
+  const b = e.target.closest && e.target.closest('.fx-tabs [data-act="home-feat"]'); if (!b) return;
+  const k = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!k) return;
+  e.preventDefault(); const ix = HOME_FEATS.findIndex((f) => f.id === b.dataset.id); const nx = HOME_FEATS[(ix + k + HOME_FEATS.length) % HOME_FEATS.length];
+  ACT['home-feat'](b, nx.id);
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.modal) closeModal(); else if (e.key === 'Escape' && ui.navOpen) { ui.navOpen = false; render(); } });
 window.addEventListener('hashchange', () => {
