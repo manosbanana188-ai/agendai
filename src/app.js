@@ -200,6 +200,56 @@ const faltamMuito = (x) => x.miss >= 2 && x.miss / (x.visits + x.miss) >= 0.15;
 const NICHE_LIST = [['barbearia', 'Barbearia'], ['salao', 'Salão de beleza'], ['estetica', 'Estética e depilação'], ['unhas', 'Manicure e pedicure'], ['sobrancelha', 'Sobrancelha e cílios'], ['massoterapia', 'Massoterapia'], ['tatuagem', 'Tatuagem e piercing'], ['pet', 'Banho e tosa (pet)'], ['aulas', 'Aulas e personal'], ['terapias', 'Terapias e consultório'], ['outro', 'Outro ramo']];
 const nicheLabel = (v) => (NICHE_LIST.find((n) => n[0] === v) || [, ''])[1];
 
+/* ============ fotos (v1.3.8) ============ */
+// Foto do profissional, ou as iniciais quando não tem foto.
+const avatar = (p, cls = 'ph-av') => p && p.photoUrl ? `<img class="${cls} is-img" src="${esc(p.photoUrl)}" alt="">` : `<div class="${cls}">${ini((p && p.name) || '?')}</div>`;
+// Reduz e recorta a foto no navegador antes de enviar (WebP ou JPEG).
+const MEDIA_SPEC = { logo: [512, 512, 280000], cover: [1800, 600, 850000], staff: [400, 400, 230000] };
+async function shrinkImage(file, kind) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Escolha uma foto JPG, PNG ou WebP.');
+  if (file.size > 20e6) throw new Error('Foto grande demais (máximo 20 MB).');
+  if (typeof createImageBitmap !== 'function') throw new Error('Seu navegador não consegue preparar a foto. Atualize o navegador e tente de novo.');
+  const [W, H, max] = MEDIA_SPEC[kind];
+  const bmp = await createImageBitmap(file);
+  const want = W / H, have = bmp.width / bmp.height;
+  let sw = bmp.width, sh = bmp.height, sx = 0, sy = 0;
+  if (have > want) { sw = bmp.height * want; sx = (bmp.width - sw) / 2; } else { sh = bmp.width / want; sy = (bmp.height - sh) / 2; }
+  const outW = Math.round(Math.min(W, sw)), outH = Math.round(outW / want);
+  const c = document.createElement('canvas'); c.width = outW; c.height = outH;
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, sx, sy, sw, sh, 0, 0, outW, outH);
+  if (bmp.close) bmp.close();
+  for (const q of [0.86, 0.75, 0.62, 0.5]) {
+    let d = c.toDataURL('image/webp', q);
+    if (!d.startsWith('data:image/webp')) d = c.toDataURL('image/jpeg', q);
+    if (d.length * 0.75 <= max) return d;
+  }
+  throw new Error('Não consegui deixar a foto leve o bastante. Tente outra imagem.');
+}
+async function uploadMedia(file, kind, staffId) {
+  ui.mediaBusy = kind + (staffId || ''); render();
+  try {
+    const data = await shrinkImage(file, kind);
+    const r = await api('POST', '/api/app/media', { kind, data, staffId });
+    if (kind === 'logo') S.shop.logoUrl = r.url;
+    else if (kind === 'cover') S.shop.coverUrl = r.url;
+    else { const st = S.staff.find((x) => x.id === staffId); if (st) st.photoUrl = r.url; }
+    toast(kind === 'cover' ? 'Banner atualizado.' : 'Foto atualizada.');
+  } catch (e) { toast(e.message); }
+  ui.mediaBusy = null; render();
+}
+const fileBtn = (label, kind, staffId = '') => `<label class="btn sm ${ui.mediaBusy === kind + staffId ? 'is-busy' : ''}">${ui.mediaBusy === kind + staffId ? 'Enviando…' : label}<input type="file" class="u-file" accept="image/jpeg,image/png,image/webp" data-chg="media-file" data-kind="${kind}" data-staff="${staffId}"></label>`;
+function photosCard() {
+  const sh = S.shop;
+  return `<div class="card u-col"><h2>Fotos da página</h2>
+    <p class="mut u-m0 u-f13">A foto de perfil aparece no topo da sua página, no link que o cliente recebe e no painel. O banner fica no alto da página de agendamento. Use fotos suas ou com autorização de quem aparece nelas.</p>
+    <div class="media-grid">
+      <div class="media-item"><div class="media-logo">${sh.logoUrl ? `<img src="${esc(sh.logoUrl)}" alt="Foto de perfil atual">` : `<span>${ini(sh.name)}</span>`}</div>
+        <div class="u-col6"><b>Foto de perfil</b><small class="mut">Quadrada, de preferência 500 × 500. Se não for, cortamos no centro.</small><div class="row u-wrap">${fileBtn(sh.logoUrl ? 'Trocar foto' : 'Enviar foto', 'logo')}${sh.logoUrl ? confBtn('media-del', 'Remover', 'Remover foto', 'btn sm danger', 'logo') : ''}</div></div></div>
+      <div class="media-item media-wide"><div class="media-cover">${sh.coverUrl ? `<img src="${esc(sh.coverUrl)}" alt="Banner atual">` : '<span>Sem banner</span>'}</div>
+        <div class="u-col6"><b>Banner</b><small class="mut">Foto horizontal, de preferência 1800 × 600 (o ambiente, a fachada, um trabalho seu).</small><div class="row u-wrap">${fileBtn(sh.coverUrl ? 'Trocar banner' : 'Enviar banner', 'cover')}${sh.coverUrl ? confBtn('media-del', 'Remover', 'Remover banner', 'btn sm danger', 'cover') : ''}</div></div></div>
+    </div></div>`;
+}
+
 /* ============ gráficos ============ */
 // v1.3.7: escala mínima de R$ 100 (com tudo zerado, o eixo mostrava R$ 1, R$ 1, R$ 0…).
 function niceMax(max) { const m = Math.max(100, max); const step = Math.pow(10, Math.floor(Math.log10(m))); return Math.ceil(m / step) * step; }
@@ -469,11 +519,11 @@ function siteView() {
   const sec = [['servicos', 'Serviços'], SITE.about ? ['sobre', 'Sobre'] : null, SITE.showTeam !== false ? ['equipe', 'Equipe'] : null, showRevs && revs.length ? ['avaliacoes', 'Avaliações'] : null, showRevs && tests.length ? ['depoimentos', 'Depoimentos'] : null, ['onde', 'Horários e local']].filter(Boolean);
   const mesAno = (d) => MES[pd(d).getMonth()] + ' de ' + pd(d).getFullYear();
   return `<div class="site theme-${esc(SITE.color)} ${SITE.hero === 'escuro' ? 'hero-dark' : ''} ${S.bookingOpen ? 'has-sticky' : ''}">
-  <header class="s-top"><div class="s-wrap"><div class="s-name">${esc(sh.name)}</div><span class="sp"></span>
+  <header class="s-top"><div class="s-wrap"><div class="s-name">${sh.logoUrl ? `<img class="s-logo-sm" src="${esc(sh.logoUrl)}" alt="">` : ''}<span>${esc(sh.name)}</span></div><span class="sp"></span>
     <nav class="s-nav" aria-label="Seções">${sec.map(([i, l]) => `<button data-act="scroll" data-id="s-${i}">${l}</button>`).join('')}</nav>${bookBtn('btn sm pri')}</div></header>
 
-  <section class="s-hero"><div class="s-wrap">
-    <div><div class="s-status ${st.open ? 'open' : ''}">${st.txt}</div>
+  <section class="s-hero ${sh.coverUrl ? 'has-cover' : ''}">${sh.coverUrl ? `<div class="s-cover"><img src="${esc(sh.coverUrl)}" alt=""></div>` : ''}<div class="s-wrap">
+    <div>${sh.logoUrl ? `<img class="s-logo" src="${esc(sh.logoUrl)}" alt="${esc(sh.name)}">` : ''}<div class="s-status ${st.open ? 'open' : ''}">${st.txt}</div>
       <h1>${esc(sh.name)}</h1>
       <p class="tag">${esc(sh.tagline || 'Escolha o serviço e garanta seu horário sem fila.')}</p>
       <div class="row">${bookBtn('btn big pri')}${sh.phone ? `<button class="btn big" data-act="copy-phone">WhatsApp ${esc(sh.phone)}</button>` : ''}</div>
@@ -488,7 +538,7 @@ function siteView() {
 
   ${SITE.about ? `<section class="s-sec u-pt0" id="s-sobre"><div class="s-wrap"><h2>Sobre</h2><p class="lead s-about">${esc(SITE.about)}</p></div></section>` : ''}
   ${SITE.showTeam === false ? '' : `<section class="s-sec u-pt0" id="s-equipe"><div class="s-wrap"><h2>Equipe</h2><p class="lead">Escolha com quem quer agendar, ou deixe com quem estiver livre.</p>
-    <div class="team">${S.staff.map((s) => `<div class="tm"><div class="ph-av">${ini(s.name)}</div><div><b>${esc(s.name)}</b><span>${esc(s.role)}</span></div></div>`).join('')}</div></div></section>`}
+    <div class="team">${S.staff.map((s) => `<div class="tm">${avatar(s)}<div><b>${esc(s.name)}</b><span>${esc(s.role)}</span></div></div>`).join('')}</div></div></section>`}
 
   ${showRevs && revs.length ? `<section class="s-sec u-pt0" id="s-avaliacoes"><div class="s-wrap"><h2>Avaliações</h2><p class="lead">Enviadas pelos próprios clientes, pelo link que recebem depois do atendimento.</p>
     <div class="revs">${revs.map((v) => `<div class="rv"><span class="st" aria-label="${v.stars} estrelas">${'★'.repeat(v.stars)}${'☆'.repeat(5 - v.stars)}</span><p>${esc(v.text)}</p><small>${esc(v.name)}, cliente atendido em ${mesAno(v.date)}</small></div>`).join('')}</div></div></section>` : ''}
@@ -566,7 +616,7 @@ function manageView() {
       <p class="mut u-f12 u-m0">Faltam menos de ${M.cancelHours}h para o horário: para cancelar ou remarcar, fale com o estabelecimento${M.shop.phone ? ' no ' + esc(M.shop.phone) : ''}.</p>`;
     }
   } else if (a.status === 'cancelado') body += `<p class="u-m0">Este agendamento foi cancelado.${M.bookingOpen ? ` <a href="/s/${esc(M.shop.slug)}">Agendar outro horário</a>.` : ''}</p>`;
-  return `<div class="login"><div class="card u-col14"><div class="u-col10"><h1 class="u-f22 u-m0">Seu agendamento</h1><div class="row u-g6"><span class="mut">${esc(M.shop.name)}</span>${chip}</div></div>${body}
+  return `<div class="login"><div class="card u-col14"><div class="row u-g14 u-ais">${M.shop.logoUrl ? `<img class="mg-logo" src="${esc(M.shop.logoUrl)}" alt="">` : ''}<div class="u-col10"><h1 class="u-f22 u-m0">Seu agendamento</h1><div class="row u-g6"><span class="mut">${esc(M.shop.name)}</span>${chip}</div></div></div>${body}
     <p class="mut u-f12 u-m0"><a href="/privacidade" target="_blank" rel="noopener">Aviso de privacidade</a></p></div></div>`;
 }
 async function mgLoadSlots() {
@@ -643,7 +693,7 @@ function bkView() {
   }
   if (b.step === 1) {
     body = `<button class="opt ${b.staffId === 'any' ? 'on' : ''}" data-act="bk-staff" data-id="any"><div class="ph-av"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.3c2.1.6 3.5 2.6 3.5 5.7"/></svg></div><div class="grow"><b>Sem preferência</b><small>Quem estiver livre no horário</small></div></button>` +
-      S.staff.map((s) => `<button class="opt ${b.staffId === s.id ? 'on' : ''}" data-act="bk-staff" data-id="${s.id}"><div class="ph-av">${ini(s.name)}</div><div class="grow"><b>${esc(s.name)}</b><small>${esc(s.role)}</small></div></button>`).join('');
+      S.staff.map((s) => `<button class="opt ${b.staffId === s.id ? 'on' : ''}" data-act="bk-staff" data-id="${s.id}">${avatar(s)}<div class="grow"><b>${esc(s.name)}</b><small>${esc(s.role)}</small></div></button>`).join('');
     foot = `<span></span><button class="bk-btn" data-act="bk-next" ${b.staffId ? '' : 'disabled'}>Continuar</button>`;
   } else if (b.step === 2) {
     const who = b.staffId === 'any' ? 'sem preferência' : esc((stf(b.staffId) || {}).name);
@@ -813,7 +863,7 @@ function painelNav() {
   const pend = on(today()).filter((a) => a.status === 'confirmado').length;
   const n = (id, l, badge) => `<button class="nav ${ui.pane === id ? 'on' : ''}" data-act="pane" data-id="${id}">${NAV_IC[id] || ''}<span>${l}</span>${badge ? `<b>${badge}</b>` : ''}</button>`;
   const grp = (title, items) => { const html = items.filter(([id]) => canPane(id)).map(([id, l, b]) => n(id, l, b)).join(''); return html ? `<div class="grp"><h6>${title}</h6>${html}</div>` : ''; };
-  return `<div class="who">${esc(S.shop.name)}<small>${esc(S.me ? S.me.email : S.owner.email)}${!isOwner() ? ', ' + ROLE_LABEL[myRole()] : ''}</small></div>
+  return `<div class="who">${S.shop.logoUrl ? `<img class="who-logo" src="${esc(S.shop.logoUrl)}" alt="">` : ''}${esc(S.shop.name)}<small>${esc(S.me ? S.me.email : S.owner.email)}${!isOwner() ? ', ' + ROLE_LABEL[myRole()] : ''}</small></div>
   ${grp('Dia a dia', [['inicio', 'Início'], ['agenda', 'Agenda', pend], ['caixa', 'Caixa e recepção'], ['clientes', 'Clientes']])}
   ${grp('Contra faltas', [['conversas', 'Conversas', ui.convUnread || 0], ['lembretes', 'Lembretes'], ['espera', 'Lista de espera'], ['relatorios', 'Relatórios']])}
   ${grp('Negócio', [['servicos', 'Serviços'], ['equipe', 'Equipe'], ['financeiro', 'Financeiro']])}
@@ -1361,7 +1411,7 @@ function pEquipe() {
   const [a, b] = range('atual'), f = fin(a, b);
   return `<div class="ph"><div><h1>Equipe</h1><p>Profissionais, especialidade e comissão calculada no financeiro.</p></div><span class="sp"></span><button class="btn pri" data-act="stf-edit">Novo profissional</button></div>
   ${S.staff.length ? `<div class="card"><div class="tw"><table class="tbl tbl-resp"><thead><tr><th>Profissional</th><th class="r">Comissão</th><th class="r">Atendimentos</th><th class="r">Receita</th><th class="r">A pagar</th><th>Status</th><th></th></tr></thead><tbody>
-  ${f.byStaff.map(({ s, count, rev, com }) => `<tr><td class="td-main"><div class="row u-g8-nw"><span class="av">${ini(s.name)}</span><div><b>${esc(s.name)}</b><div class="mut u-f12">${esc(s.role)}</div></div></div></td>
+  ${f.byStaff.map(({ s, count, rev, com }) => `<tr><td class="td-main"><div class="row u-g8-nw">${s.photoUrl ? `<img class="av is-img" src="${esc(s.photoUrl)}" alt="">` : `<span class="av">${ini(s.name)}</span>`}<div><b>${esc(s.name)}</b><div class="mut u-f12">${esc(s.role)}</div></div></div></td>
     <td class="r" data-lbl="Comissão">${s.commission}%</td><td class="r" data-lbl="Atendimentos">${count}</td><td class="r" data-lbl="Receita">${brl(rev)}</td><td class="r" data-lbl="A pagar"><b>${brl(com)}</b></td>
     <td data-lbl="Status">${s.active ? '<span class="chip ok">Atendendo</span>' : '<span class="chip">Afastado</span>'}</td>
     <td class="r"><div class="row u-jfe-nw"><button class="btn sm" data-act="stf-edit" data-id="${s.id}">Editar</button>${confBtn('stf-del', 'Excluir', 'Excluir profissional', 'btn sm danger', s.id, 'Não dá para desfazer. Com atendimentos no histórico, a exclusão é recusada, marque como afastado.')}</div></td></tr>`).join('')}
@@ -1434,7 +1484,7 @@ function pSite() {
       <div class="qr" id="qr" aria-label="QR code do link"></div></div>
   </div>
 `;
-  else if (T === 'aparencia') body = X.style + `  <div class="card"><h2>Avaliações e depoimentos</h2><p class="mut u-m0 u-f13">As <b>avaliações</b> chegam pelos próprios clientes: ao concluir um atendimento, o cliente recebe um link único para avaliar (régua em Lembretes). Só elas entram na nota da página. Os <b>depoimentos</b> são cadastrados por você e aparecem separados, identificados como cadastrados pelo estabelecimento.</p>
+  else if (T === 'aparencia') body = photosCard() + X.style + `  <div class="card"><h2>Avaliações e depoimentos</h2><p class="mut u-m0 u-f13">As <b>avaliações</b> chegam pelos próprios clientes: ao concluir um atendimento, o cliente recebe um link único para avaliar (régua em Lembretes). Só elas entram na nota da página. Os <b>depoimentos</b> são cadastrados por você e aparecem separados, identificados como cadastrados pelo estabelecimento.</p>
     ${S.reviews.length ? S.reviews.map((r) => `<div class="row u-ais u-bt u-pt10 u-mt10"><div><b>${esc(r.name)}</b> ${r.source === 'cliente' ? '<span class="chip ok">Avaliação de cliente</span>' : '<span class="chip">Depoimento seu</span>'} <span class="u-stars">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</span><div class="mut u-f13">${esc(r.text)}</div><small class="mut">${fd(r.date)}</small></div><span class="sp"></span>${confBtn('rev-del', 'Excluir', r.source === 'cliente' ? 'Excluir avaliação' : 'Excluir depoimento', 'btn sm danger', r.id, r.source === 'cliente' ? 'A avaliação some da página e da nota. O cliente poderá avaliar de novo pelo mesmo link.' : 'O depoimento some da página pública.')}</div>`).join('') : '<p class="mut">Nenhuma avaliação ou depoimento ainda.</p>'}
     <form class="u-col10 u-mt14" data-form="rev-new"><h3 class="u-f15 u-m0">Adicionar depoimento</h3><div class="form-grid">
     <label class="fld"><span>De quem é o depoimento</span><input name="name" required minlength="2" maxlength="60" placeholder="Nome do cliente"></label>
@@ -1756,6 +1806,7 @@ Hidratação; 2; 40"></textarea>
     <label class="fld"><span>Especialidade</span><input name="role" id="sf-role" maxlength="60" value="${esc(s.role)}" placeholder="Ex.: Corte, coloração, estética"></label>
     <label class="fld"><span>Comissão (%)</span><input type="number" name="commission" id="sf-com" required min="0" max="100" value="${s.commission}"></label></div>
     <p class="mut u-m0 u-f13">Se você é o dono e atende, use 100% para a sua receita aparecer inteira.</p>
+    ${m.id ? `<div class="row u-g14 media-staff">${avatar(s, 'ph-av big')}<div class="u-col6"><b>Foto</b><small class="mut">Aparece na página quando o cliente escolhe o profissional.</small><div class="row u-wrap">${fileBtn(s.photoUrl ? 'Trocar foto' : 'Enviar foto', 'staff', m.id)}${s.photoUrl ? confBtn('media-del', 'Remover', 'Remover foto', 'btn sm danger', 'staff|' + m.id) : ''}</div></div></div>` : '<p class="mut u-m0 u-f12">Depois de salvar, dá para colocar a foto do profissional.</p>'}
     ${(() => { const fut = m.id ? S.appts.filter((a) => a.staffId === m.id && a.status === 'confirmado' && a.date >= today()).sort((x, y) => (x.date + String(x.start).padStart(4, '0')).localeCompare(y.date + String(y.start).padStart(4, '0'))) : []; if (!fut.length) return ''; const names = [...new Set(fut.slice(0, 3).map((a) => (cli(a.clientId) || {}).name).filter(Boolean))].join(', '); return `<p class="err u-m0">Atenção: ${esc(s.name)} tem ${fut.length} agendamento(s) futuro(s) confirmado(s), o primeiro em ${fd(fut[0].date)} às ${hm(fut[0].start)}${names ? ' (' + esc(names) + ')' : ''}. Se desmarcar "Atendendo", eles ficam sem profissional. Remarque ou cancele antes de afastar.</p>`; })()}
     <label class="check"><input type="checkbox" name="active" id="sf-active" ${s.active ? 'checked' : ''}> Atendendo (aparece na página e na agenda)</label>
     <div><span class="mut u-f12 u-fw6">Serviços que faz</span><p class="mut u-f12 u-m0">Nenhum marcado = faz todos.</p><div class="form-grid u-mt6">${S.services.map((x) => `<label class="check"><input type="checkbox" name="ss_${x.id}" id="sf-s-${x.id}" ${(s.serviceIds || []).includes(x.id) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('') || '<span class="mut">Cadastre serviços primeiro.</span>'}</div></div>
@@ -1849,6 +1900,11 @@ const ACT = {
   'copy-pix': (el, id) => copy(id, 'Código Pix copiado.'),
   'copy-text': (el, id) => copy(id, 'Copiado.'),
   'totp-back': () => { ui.totpTicket = null; ui.err = null; render(); },
+  'media-del': async (el, id) => {
+    const [kind, staffId] = String(id).split('|');
+    if (!armed('media-del', id)) return;
+    try { await api('DELETE', '/api/app/media/' + kind + (staffId ? '?staffId=' + staffId : '')); if (kind === 'logo') S.shop.logoUrl = null; else if (kind === 'cover') S.shop.coverUrl = null; else { const st = S.staff.find((x) => x.id === staffId); if (st) st.photoUrl = null; } render(); toast('Foto removida.'); } catch (e) { toast(e.message); }
+  },
   'home-feat': (el, id) => { ui.homeFeat = id; render(); const b = document.getElementById('fx-' + id); if (b) { b.focus({ preventScroll: true }); try { b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch { /* navegador antigo */ } } },
   'site-tab': (el, id) => { ui.siteTab = id; ui.err = null; render(); if (id === 'dados') drawQR(); window.scrollTo(0, 0); },
   'tfa-done': () => { ui.tfa.codes = null; if (ui.tfaForce) { ui.tfaForce = false; boot(); } else render(); },
@@ -2022,7 +2078,7 @@ const ACT = {
   'plan-hl': async (el, id) => { const r = await api('PUT', '/api/admin/plans/' + id, { highlight: !plan(id).highlight }); S.plans = r.plans; render(); },
   'plan-del': async (el, id) => { if (!armed('plan-del', id)) return; await api('DELETE', '/api/admin/plans/' + id); S.plans = S.plans.filter((p) => p.id !== id); render(); },
 };
-const CONFIRM_ACTS = ['acc-2fa', 'key-del', 'wh-del', 'tv-off', 'dom-del', 'cpkg-cancel', 'mg-cancel', 'logout', 'logout-all', 'ap-cancel', 'svc-del', 'stf-del', 'exp-del', 'acc-cancel', 'acc-del', 'plan-del', 'cli-del', 'rev-del', 'wl-cancel'];
+const CONFIRM_ACTS = ['media-del', 'acc-2fa', 'key-del', 'wh-del', 'tv-off', 'dom-del', 'cpkg-cancel', 'mg-cancel', 'logout', 'logout-all', 'ap-cancel', 'svc-del', 'stf-del', 'exp-del', 'acc-cancel', 'acc-del', 'plan-del', 'cli-del', 'rev-del', 'wl-cancel'];
 
 const FORM = {
   login: async (d) => {
@@ -2296,6 +2352,7 @@ document.addEventListener('change', (e) => {
     return;
   }
   if (el.dataset.chg === 'imp-file' && el.files && el.files[0]) { const fr = new FileReader(); fr.onload = () => { const ta = document.getElementById('imp-csv'); if (ta) ta.value = String(fr.result || ''); }; fr.readAsText(el.files[0]); return; }
+  if (el.dataset.chg === 'media-file') { const f = el.files && el.files[0]; if (f) uploadMedia(f, el.dataset.kind, el.dataset.staff || undefined); return; }
   if (el.dataset.chg === 'wa-prov') { ui.waProv = el.value; render(); return; }
   if (el.dataset.chg === 'cash-date') { ui.cashDate = el.value || today(); ui.cash = null; render(); loadCash(); return; }
   if (el.dataset.chg === 'aud-tenant') { ui.audTenant = el.value; ui.audList = null; ui.audErr = null; render(); return; }

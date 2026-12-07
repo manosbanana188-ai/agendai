@@ -1,3 +1,4 @@
+import { mediaUrl } from './media.js';
 import crypto from 'node:crypto';
 import { hashPassword } from './auth.js';
 import { DEFAULT_HOURS, today, addD, diffD, digits, slugify, RESERVED_SLUGS, toReais } from './util.js';
@@ -7,7 +8,7 @@ import { conflict } from './http.js';
 // Valores em dinheiro são guardados em centavos inteiros e saem em reais.
 const S = (v) => (v == null ? null : String(v));
 export const mapService = (r) => ({ id: S(r.id), name: r.name, dur: r.dur, price: toReais(r.price), desc: r.descr, active: !!r.active, returnDays: r.return_days ?? null });
-export const mapStaff = (r, serviceIds) => ({ id: S(r.id), name: r.name, role: r.role, commission: r.commission, active: !!r.active,
+export const mapStaff = (r, serviceIds) => ({ id: S(r.id), name: r.name, role: r.role, commission: r.commission, active: !!r.active, photoUrl: mediaUrl(r.photo_media),
   hours: r.hours ? JSON.parse(r.hours) : null, serviceIds: serviceIds || [] });
 // Serviços de cada profissional (lista vazia = faz todos).
 export async function staffServiceMap(db, tenantId) {
@@ -98,7 +99,7 @@ export function cleanSite(raw = {}) {
   };
 }
 export const siteOf = (t) => { try { return cleanSite(JSON.parse(t.site || '{}')); } catch { return cleanSite({}); } };
-export const mapShop = (t) => ({ site: siteOf(t), name: t.name, slug: t.slug, tagline: t.tagline, address: t.address, city: t.city, phone: t.phone, hours: JSON.parse(t.hours), googleReviewUrl: t.google_review_url || '',
+export const mapShop = (t) => ({ site: siteOf(t), logoUrl: mediaUrl(t.logo_media), coverUrl: mediaUrl(t.cover_media), name: t.name, slug: t.slug, tagline: t.tagline, address: t.address, city: t.city, phone: t.phone, hours: JSON.parse(t.hours), googleReviewUrl: t.google_review_url || '',
   rules: { timezone: t.timezone || 'America/Sao_Paulo', slotStep: t.slot_step ?? 15, bufferMin: t.buffer_min ?? 0, minNoticeMin: t.min_notice_min ?? 10, maxDays: t.max_days ?? 60, cancelHours: t.cancel_hours ?? 2 },
   deposit: t.pix_key && t.deposit_mode !== 'nenhum' ? { mode: t.deposit_mode, value: t.deposit_mode === 'fixo' ? toReais(t.deposit_value || 0) : (t.deposit_value || 0), policy: t.deposit_policy || '' } : null,
   questions: (() => { try { return JSON.parse(t.questions || '[]'); } catch { return []; } })() });
@@ -108,7 +109,7 @@ export const mapShop = (t) => ({ site: siteOf(t), name: t.name, slug: t.slug, ta
 // apontam para agendamentos/clientes/avaliações, e a lista de espera aponta
 // para clientes, serviços e profissionais, todas precisam sair antes das
 // tabelas que referenciam.
-export const TENANT_TABLES = ['support_messages', 'support_tickets', 'webhook_deliveries', 'tenant_webhooks', 'api_keys', 'wa_messages', 'wa_configs', 'reminder_sends', 'review_requests', 'payments', 'quotes', 'waitlist', 'appointments', 'client_packages', 'packages', 'blocks', 'clients', 'expenses', 'reviews', 'staff_services', 'services', 'staff', 'users', 'reminder_rules'];
+export const TENANT_TABLES = ['media', 'support_messages', 'support_tickets', 'webhook_deliveries', 'tenant_webhooks', 'api_keys', 'wa_messages', 'wa_configs', 'reminder_sends', 'review_requests', 'payments', 'quotes', 'waitlist', 'appointments', 'client_packages', 'packages', 'blocks', 'clients', 'expenses', 'reviews', 'staff_services', 'services', 'staff', 'users', 'reminder_rules'];
 export async function deleteTenant(db, tid) {
   await db.tx(async (t) => {
     // CORREÇÃO (05/12/2026, P0/H6): as sessões seguem os usuários; apaga

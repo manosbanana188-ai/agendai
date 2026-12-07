@@ -1353,6 +1353,30 @@ try {
     const bp = (await Pet.req('GET', '/api/app/bootstrap')).data;
     ok(bp.shop.niche === 'outro' && bp.services.length >= 1, 'v1.3.7: ramo desconhecido vira "outro ramo" com serviços genéricos');
     ok((await Pet.req('POST', '/api/app/services/reviewed')).status === 200 && (await Pet.req('GET', '/api/app/bootstrap')).data.shop.starterServices === false, 'v1.3.7: "já revisei" tira a marca de sugeridos');
+    // ---------- v1.3.8: fotos ----------
+    console.log('\nv1.3.8: fotos da página (logo, banner e profissionais)');
+    { const d = openTestDb(); d.prepare('DELETE FROM rate_limits').run(); d.close(); }
+    // A sessão anterior do dono foi encerrada quando o admin desligou o 2FA: entra de novo.
+    const LM = new Client(); await LM.req('POST', '/api/auth/login', { email: 'lote1@teste.com', password: 'SenhaLoteUm2026' });
+    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    ok((await LM.req('POST', '/api/app/media', { kind: 'logo', data: 'data:image/svg+xml;base64,' + Buffer.from('<svg onload="alert(1)"/>').toString('base64') })).status === 400, 'v1.3.8: SVG é recusado');
+    ok((await LM.req('POST', '/api/app/media', { kind: 'logo', data: 'data:image/png;base64,' + Buffer.from('<html>não é imagem</html>').toString('base64') })).status === 400, 'v1.3.8: arquivo que diz ser PNG mas não é, recusado');
+    ok((await LM.req('POST', '/api/app/media', { kind: 'staff', staffId: '999999', data: PNG })).status === 404, 'v1.3.8: foto para profissional de outra conta é recusada');
+    ok((await rec.req('POST', '/api/app/media', { kind: 'logo', data: PNG })).status === 403, 'v1.3.8: só o dono troca as fotos');
+    const big = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(320000)]).toString('base64');
+    ok((await LM.req('POST', '/api/app/media', { kind: 'logo', data: big })).status === 413, 'v1.3.8: foto acima do limite é recusada');
+    const up = await LM.req('POST', '/api/app/media', { kind: 'logo', data: PNG });
+    ok(up.status === 200 && /^\/api\/m\/[A-Za-z0-9_-]+$/.test(up.data.url), 'v1.3.8: logo enviada');
+    const img = await fetch(`http://localhost:${PORT}${up.data.url}`);
+    const imgBuf = Buffer.from(await img.arrayBuffer());
+    ok(img.status === 200 && img.headers.get('content-type') === 'image/png' && /immutable/.test(img.headers.get('cache-control')) && img.headers.get('x-content-type-options') === 'nosniff' && /sandbox/.test(img.headers.get('content-security-policy')) && imgBuf[0] === 0x89, 'v1.3.8: imagem servida com cache longo e sem execução');
+    const cov = await LM.req('POST', '/api/app/media', { kind: 'cover', data: PNG });
+    const stPhoto = await LM.req('POST', '/api/app/media', { kind: 'staff', staffId: pX.data.staff.id, data: PNG });
+    const pubM = await pubC.req('GET', '/api/public/studio-lote-um');
+    ok(pubM.data.shop.logoUrl === up.data.url && pubM.data.shop.coverUrl === cov.data.url && pubM.data.staff.some((x) => x.photoUrl === stPhoto.data.url), 'v1.3.8: página pública recebe logo, banner e foto do profissional');
+    const up2 = await LM.req('POST', '/api/app/media', { kind: 'logo', data: PNG });
+    ok(up2.data.url !== up.data.url && (await fetch(`http://localhost:${PORT}${up.data.url}`)).status === 404, 'v1.3.8: trocar a foto apaga a antiga');
+    ok((await LM.req('DELETE', '/api/app/media/cover')).status === 200 && (await pubC.req('GET', '/api/public/studio-lote-um')).data.shop.coverUrl === null && (await fetch(`http://localhost:${PORT}${cov.data.url}`)).status === 404, 'v1.3.8: remover o banner');
     const auL5 = await ad5.req('GET', '/api/admin/audit');
     ok(['2fa.ligar', '2fa.desligar_pelo_admin', 'api.criar_chave', 'webhook.criar', 'dominio.verificar'].every((a) => (auL5.data.entries || []).some((e) => e.action === a)), 'L5: ações sensíveis ficam na auditoria');
   }

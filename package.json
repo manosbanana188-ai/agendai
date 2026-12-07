@@ -1,6 +1,6 @@
 {
   "name": "agendai",
-  "version": "1.3.7",
+  "version": "1.3.8",
   "description": "agendaí: SaaS de agendamento online, gestão de clientes, equipe e financeiro.",
   "type": "module",
   "private": true,

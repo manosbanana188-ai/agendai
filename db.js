@@ -197,6 +197,10 @@ const SCHEMA = [
     event TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente','enviando','enviado','falhou')),
     attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL, last_error TEXT, response_status INTEGER, created_at TEXT NOT NULL, sent_at TEXT)`,
   `CREATE INDEX IF NOT EXISTS webhook_deliveries_due ON webhook_deliveries(status, next_at)`,
+  // v1.3.8: fotos da conta (logo, banner, profissionais), em base64.
+  `CREATE TABLE IF NOT EXISTS media (
+    id TEXT PRIMARY KEY, tenant_id INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL, mime TEXT NOT NULL, data TEXT NOT NULL, bytes INTEGER NOT NULL, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS support_tickets (
     id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE, user_id INTEGER,
     subject TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'aberto' CHECK (status IN ('aberto','respondido','fechado')),
@@ -614,6 +618,10 @@ async function ensureDefaults(db) {
     'ALTER TABLE tenants ADD COLUMN referred_by INTEGER',
     // v1.3.7: conta criada com serviços sugeridos do ramo, ainda não revisados.
     'ALTER TABLE tenants ADD COLUMN starter_services INTEGER NOT NULL DEFAULT 0',
+    // v1.3.8: fotos.
+    'ALTER TABLE tenants ADD COLUMN logo_media TEXT',
+    'ALTER TABLE tenants ADD COLUMN cover_media TEXT',
+    'ALTER TABLE staff ADD COLUMN photo_media TEXT',
   ]) { try { await db.run(sql); } catch { /* coluna já existe */ } }
   for (const sql of ['CREATE UNIQUE INDEX IF NOT EXISTS tenants_custom_domain ON tenants(custom_domain) WHERE custom_domain IS NOT NULL',
     'CREATE UNIQUE INDEX IF NOT EXISTS tenants_ref_code ON tenants(ref_code) WHERE ref_code IS NOT NULL',

@@ -671,6 +671,14 @@ Nova aba **Conversas** (responsável e recepção): lista por cliente com não l
 
 Variáveis novas (opcionais): `ZAPI_BASE_URL`, `META_GRAPH_URL` (para apontar a outro endereço) e `WA_ALLOW_PRIVATE` (testes).
 
+## v1.3.8: fotos da página
+
+- **Foto de perfil (logo) e banner** em Minha página → Aparência → Fotos da página. A logo aparece no topo da página de agendamento (com o banner atrás), na barra do site, no link do cliente e no painel.
+- **Foto de cada profissional** em Equipe → Editar. Aparece na escolha do profissional, na seção Equipe da página, na lista da equipe e no financeiro; sem foto, ficam as iniciais.
+- O navegador reduz e recorta a foto antes de enviar (logo e profissional quadradas, banner 3:1) e manda em WebP (ou JPEG, se o navegador não fizer WebP). Limites depois de reduzida: logo 300 KB, banner 900 KB, profissional 250 KB.
+- As fotos ficam no próprio banco (tabela `media`, em base64): na Vercel não há disco permanente, e o backup do banco leva as fotos junto. Cada envio tem um endereço novo (`/api/m/<id>`), servido com cache longo; trocar ou remover apaga a foto antiga.
+- Segurança: só JPEG, PNG e WebP, conferidos pelos primeiros bytes do arquivo (SVG é recusado); a imagem sai com `nosniff` e uma CSP que não deixa nada rodar. Só o dono troca as fotos.
+
 ## v1.3.7: todos os ramos, seções e auditoria detalhada
 
 - **Ramo no cadastro.** Quem cria a conta escolhe o ramo (barbearia, salão, estética, manicure, sobrancelha e cílios, massoterapia, tatuagem, banho e tosa, aulas e personal, terapias e consultório, outro). A conta já nasce com serviços sugeridos desse ramo; em Serviços aparece o aviso para revisar preços e durações, e os Primeiros passos só marcam o item quando o dono edita um serviço ou clica em "Já revisei". O admin também escolhe o ramo ao criar uma conta. "Adicionar serviços sugeridos" usa o ramo da conta.

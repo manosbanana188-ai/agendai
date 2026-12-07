@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { nicheOf, NICHES } from './model.js';
+import { mediaUrl } from './media.js';
 import { HttpError, bad, notFound, forbidden, conflict, unauthorized, str, optStr, int, id, email as vEmail } from './http.js';
 import { hashPassword, verifyPassword, generateResetToken, hashResetToken, verifyResetToken } from './auth.js';
 import { allow } from './ratelimit.js';
@@ -368,7 +369,7 @@ export function registerPublic(add, deps) {
     const svcs = ids.length ? await db.all(`SELECT id, name FROM services WHERE tenant_id = ? AND id IN (${ids.map(() => '?').join(',')})`, t.id, ...ids) : [];
     const st = await db.get('SELECT name FROM staff WHERE id = ?', a.staff_id);
     return {
-      shop: { name: t.name, slug: t.slug, phone: t.phone, address: t.address, city: t.city },
+      shop: { name: t.name, slug: t.slug, phone: t.phone, address: t.address, city: t.city, logoUrl: mediaUrl(t.logo_media) },
       appt: { date: a.date, start: a.start, dur: a.dur, status: a.status, confirmed: !!a.confirmed_at, services: svcs.map((x) => x.name), serviceIds: ids.map(String), staffName: st ? st.name : '', staffId: String(a.staff_id), price: toReais(a.price) },
       canChange: canChange(t, a), cancelHours: sched.rulesOf(t).cancelHours, maxDays: sched.rulesOf(t).maxDays, timezone: sched.rulesOf(t).timezone,
       bookingOpen: canBook(t),

@@ -13,6 +13,7 @@ import { registerPublic } from './api-public.js';
 import { registerApp } from './api-app.js';
 import { registerAdmin } from './api-admin.js';
 import { createHooks, hookRoutes, registerPlatform, normalizeHost } from './platform.js';
+import { registerMedia } from './media.js';
 import { RESERVED_SLUGS, today, isTimeZone } from './util.js';
 import { TEMPLATE } from './template.js';
 import { ASSETS } from './assets.js';
@@ -204,6 +205,7 @@ export async function createApp(env = process.env, { root } = {}) {
   const guards = registerApp(add, deps);
   registerAdmin(add, deps);
   registerPlatform(add, deps, guards);
+  registerMedia(add, deps, guards);
 
   // v1.3.5 (lote 5): domínio próprio verificado abre a página da conta.
   const APP_HOST = (() => { try { return new URL(PUBLIC_URL).hostname.toLowerCase(); } catch { return ''; } })();
@@ -269,7 +271,7 @@ export async function createApp(env = process.env, { root } = {}) {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         // Exigir JSON bloqueia envios de formulários de outros sites (proteção contra CSRF).
         if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new HttpError(415, 'Envie os dados em JSON.');
-        const raw = await readBody(req);
+        const raw = await readBody(req, url.pathname === '/api/app/media' ? 1_400_000 : 100_000);
         try { ctx.body = raw ? JSON.parse(raw) : {}; } catch { throw new HttpError(400, 'JSON inválido.'); }
         if (typeof ctx.body !== 'object' || ctx.body === null || Array.isArray(ctx.body)) throw new HttpError(400, 'JSON inválido.');
       }
@@ -278,7 +280,7 @@ export async function createApp(env = process.env, { root } = {}) {
       // v1.3.1: rotas que devolvem arquivo (ex.: convite .ics) respondem
       // { __raw: { type, body, filename } } em vez de JSON.
       if (result && result.__raw) {
-        const h = { 'Content-Type': result.__raw.type, 'Cache-Control': 'no-store', 'X-Request-Id': requestId };
+        const h = { 'Content-Type': result.__raw.type, 'Cache-Control': result.__raw.cache || 'no-store', 'X-Request-Id': requestId, ...(result.__raw.headers || {}) };
         if (result.__raw.filename) h['Content-Disposition'] = `attachment; filename="${result.__raw.filename}"`;
         res.writeHead(200, h); return res.end(result.__raw.body);
       }
