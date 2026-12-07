@@ -548,8 +548,8 @@ async function ensureDefaults(db) {
   // ligadas, o DROP TABLE apaga as linhas filhas em silêncio (probe:
   // reminder_sends 1 → 0). Por isso, no caminho local as FKs vão OFF fora
   // da transação e voltam ON depois, com foreign_key_check no fim, e o
-  // boot falha alto se houver violação. No Turso as FKs nem são impostas,
-  // então o toggle não se aplica (e não afetaria a conexão da transação).
+  // boot falha alto se houver violação. No Turso a reconstrução não roda
+  // (ver a correção de 07/12/2026 logo abaixo).
   // staff.commission NÃO entra: é percentual e continua REAL.
   const moneyCols = [['plans', 'price'], ['services', 'price'], ['appointments', 'price'], ['expenses', 'amount']];
   const moneyColList = {
@@ -563,8 +563,15 @@ async function ensureDefaults(db) {
     const row = await db.get("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", tbl);
     if (row?.sql?.includes(`${col} REAL`)) needRebuild.push([tbl, col, row.sql]);
   }
-  if (needRebuild.length) {
-    if (db.kind === 'sqlite') await db.run('PRAGMA foreign_keys = OFF');
+  // CORREÇÃO (07/12/2026): no Turso as FKs SÃO impostas (o deploy na
+  // Vercel quebrou com "FOREIGN KEY constraint failed (DROP TABLE plans)")
+  // e não há como desligá-las na conexão da transação. Lá a reconstrução
+  // não roda: os valores já são centavos inteiros desde a migração acima,
+  // e um inteiro guardado em coluna REAL é exato (até 2^53), então o tipo
+  // da coluna é só cosmético. Assim nenhum DROP de tabela-pai acontece no
+  // Turso (o que também apagaria filhos em cascata).
+  if (needRebuild.length && db.kind === 'sqlite') {
+    await db.run('PRAGMA foreign_keys = OFF');
     try {
       await db.tx(async (q) => {
         for (const [tbl, col, sql] of needRebuild) {
