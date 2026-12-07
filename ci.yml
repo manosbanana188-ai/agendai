@@ -1,0 +1,24 @@
+# CI (06/12/2026, P2): sintaxe, lint, assets em dia e os dois modos do teste.
+# O pacote é zero dependências em runtime; o CI não instala nada além do
+# Node 22, o lint é um script próprio (tools/lint.mjs) e o teste é o
+# smoke-test.js, que sobe o servidor num banco temporário.
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run lint
+      - run: npm run test:unit
+      # O assets.js é gerado a partir de src/, se alguém editar src/ sem
+      # rodar o build, o CI barra (o arquivo servido ficaria velho).
+      - run: node tools/build-assets.mjs
+      - run: git diff --exit-code assets.js
+      - run: npm test
+      - run: npm run test:vercel

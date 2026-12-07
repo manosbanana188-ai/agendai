@@ -1,5 +1,7 @@
 export class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  // code (opcional, v1.3.0): identificador estável para o frontend reagir a
+  // um erro específico (ex.: 'terms' = falta aceitar os termos).
+  constructor(status, message, code) { super(message); this.status = status; if (code) this.code = code; }
 }
 export const bad = (m) => new HttpError(400, m);
 export const unauthorized = (m = 'Entre na sua conta para continuar.') => new HttpError(401, m);

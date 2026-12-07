@@ -1,16 +1,30 @@
 # Caddy cuida do HTTPS sozinho. Copie para /etc/caddy/Caddyfile e troque o domínio.
+#
+# v1.3.5: HTTPS automático por demanda. Não precisa de DNS curinga com
+# plugin nem de certificado curinga: o Caddy emite um certificado para cada
+# subdomínio de conta (ponto-certo.seudominio.com.br) e para cada domínio
+# próprio verificado (agenda.cliente.com.br) no primeiro acesso, e pergunta
+# antes ao app se pode (/api/tls/permitido). Só o que existe é liberado.
+
+{
+	on_demand_tls {
+		ask http://localhost:3000/api/tls/permitido
+	}
+}
 
 app.seudominio.com.br {
 	encode gzip
 	reverse_proxy localhost:3000
 }
 
-# Opcional: sites das barbearias em subdomínio (ponto-certo.seudominio.com.br).
-# Precisa de DNS curinga e de um plugin DNS do Caddy para o certificado curinga.
-# Veja "Subdomínios" no README.
-# *.seudominio.com.br {
-# 	tls {
-# 		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
-# 	}
-# 	reverse_proxy localhost:3000
-# }
+# Subdomínios das contas e domínios próprios dos clientes.
+# DNS: um registro curinga *.seudominio.com.br apontando para este servidor
+# (registro A comum, sem plugin). Os domínios próprios apontam para
+# app.seudominio.com.br por CNAME, como o painel ensina.
+https:// {
+	tls {
+		on_demand
+	}
+	encode gzip
+	reverse_proxy localhost:3000
+}

@@ -1,10 +1,18 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["gru1"],
-  "builds": [
-    { "src": "vercel-entry.js", "use": "@vercel/node" }
+  "regions": [
+    "gru1"
   ],
-  "routes": [
-    { "src": "/(.*)", "dest": "/vercel-entry.js" }
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/tick",
+      "schedule": "0 11 * * *"
+    }
   ]
 }

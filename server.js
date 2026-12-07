@@ -1,4 +1,6 @@
-// Ponto de entrada. A Vercel detecta este arquivo sozinha (preset Node); numa VPS, rode com npm start.
+// Ponto de entrada para VPS / computador local: rode com npm start.
+// Na Vercel NÃO é este arquivo que roda, é api/index.js (função serverless
+// que chama o mesmo createApp). Ver README.md, "Deploy na Vercel".
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +30,18 @@ server.listen(PORT, process.env.HOST || '0.0.0.0', async () => {
   }
 });
 
-const shutdown = () => { server.close(() => { app.db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 5000).unref(); };
+// CORREÇÃO (v1.3.0/P0-1): agendador próprio. Lembretes, pedidos de avaliação
+// e expiração de testes rodam a cada minuto, haja ou não acesso ao site.
+// SCHEDULER=0 desliga (por exemplo, se outro processo cuidar das tarefas).
+let ticker = null;
+if (process.env.SCHEDULER !== '0') {
+  const every = Math.max(10e3, Number(process.env.SCHEDULER_INTERVAL_MS) || 60e3);
+  const run = () => app.tick().catch((e) => console.error('[agendador]', e.message));
+  setTimeout(run, 5e3).unref();
+  ticker = setInterval(run, every);
+  ticker.unref();
+}
+
+const shutdown = () => { if (ticker) clearInterval(ticker); server.close(() => { app.db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 5000).unref(); };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

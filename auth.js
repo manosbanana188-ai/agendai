@@ -53,3 +53,16 @@ export function parseCookies(header) {
 }
 
 export const randomPassword = () => crypto.randomBytes(9).toString('base64url');
+
+// CORREÇÃO (04/12/2026, C4): token de recuperação de senha. O token em claro só
+// existe na mão de quem pediu (ou no canal de entrega configurado); no banco
+// fica só o hash SHA-256, como senha, vazar o banco não vaza o reset.
+export const generateResetToken = () => crypto.randomBytes(32).toString('base64url');
+export const hashResetToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
+export function verifyResetToken(token, storedHash) {
+  try {
+    const got = Buffer.from(hashResetToken(token), 'utf8');
+    const expected = Buffer.from(String(storedHash), 'utf8');
+    return got.length === expected.length && crypto.timingSafeEqual(got, expected);
+  } catch { return false; }
+}
