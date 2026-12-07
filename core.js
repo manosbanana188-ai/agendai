@@ -13,7 +13,7 @@ import { registerPublic } from './api-public.js';
 import { registerApp } from './api-app.js';
 import { registerAdmin } from './api-admin.js';
 import { createHooks, hookRoutes, registerPlatform, normalizeHost } from './platform.js';
-import { RESERVED_SLUGS, today } from './util.js';
+import { RESERVED_SLUGS, today, isTimeZone } from './util.js';
 import { TEMPLATE } from './template.js';
 import { ASSETS } from './assets.js';
 
@@ -32,7 +32,9 @@ const CSP = [
 const escAttr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export async function createApp(env = process.env, { root } = {}) {
-  process.env.TZ = env.TZ || process.env.TZ || 'America/Sao_Paulo';
+  // CORREÇÃO (07/12/2026): a Vercel traz TZ=":UTC", que não é um fuso
+  // válido para o Intl. Só aceita Região/Cidade; senão, Brasília.
+  { const z = String(env.TZ || process.env.TZ || '').replace(/^:/, ''); process.env.TZ = isTimeZone(z) ? z : 'America/Sao_Paulo'; }
   const BASE_DOMAIN = (env.BASE_DOMAIN || '').toLowerCase().trim();
   const PUBLIC_URL = (env.PUBLIC_URL || '').replace(/\/$/, '');
   const VERSION = env.VERCEL_GIT_COMMIT_SHA ? env.VERCEL_GIT_COMMIT_SHA.slice(0, 8) : String(Date.now()).slice(-8);

@@ -16,7 +16,16 @@ export const toReais = (cents) => (Number(cents) || 0) / 100;
 // v1.3.1 (lote 1): cada estabelecimento tem o próprio fuso (tenants.timezone).
 // As três funções aceitam o fuso como parâmetro; sem ele, valem o TZ do
 // ambiente ou America/Sao_Paulo (tarefas da plataforma, testes).
-const tzName = (tz) => tz || process.env.TZ || 'America/Sao_Paulo';
+// CORREÇÃO (07/12/2026): a Vercel define TZ=":UTC" no ambiente, e o Intl
+// recusa esse formato ("Invalid time zone specified: :UTC"), derrubando o
+// admin. Só vale um fuso IANA válido (Região/Cidade); senão, Brasília.
+const tzOk = new Map();
+const validTz = (z) => {
+  if (!z) return false;
+  if (!tzOk.has(z)) { let ok = false; try { new Intl.DateTimeFormat('en-CA', { timeZone: z }); ok = z.includes('/'); } catch { /* inválido */ } tzOk.set(z, ok); }
+  return tzOk.get(z);
+};
+const tzName = (tz) => (validTz(tz) ? tz : validTz(process.env.TZ) ? process.env.TZ : 'America/Sao_Paulo');
 const fmtCache = new Map();
 const fmt = (tz, kind) => {
   const k = tz + '|' + kind;
